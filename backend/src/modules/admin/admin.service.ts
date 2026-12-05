@@ -35,7 +35,7 @@ export class AdminService {
     const where = { ...(query.type ? { type: query.type } : {}), ...(query.status ? { verificationStatus: query.status } : {}) };
     const pageSize = 25;
     const [data, total] = await this.prisma.$transaction([
-      this.prisma.organization.findMany({ where, select: { id: true, name: true, type: true, email: true, phone: true, verificationStatus: true, verificationReason: true, createdAt: true, _count: { select: { users: true, kycDocuments: true } } }, orderBy: { createdAt: 'desc' }, skip: (Math.max(1, query.page) - 1) * pageSize, take: pageSize }),
+      this.prisma.organization.findMany({ where, select: { id: true, name: true, type: true, email: true, phone: true, shopPinCode: true, shopCity: true, shopDistrict: true, shopState: true, shopNumber: true, shopArea: true, shopLandmark: true, verificationStatus: true, verificationReason: true, createdAt: true, _count: { select: { users: true, kycDocuments: true } } }, orderBy: { createdAt: 'desc' }, skip: (Math.max(1, query.page) - 1) * pageSize, take: pageSize }),
       this.prisma.organization.count({ where }),
     ]);
     return { data, pagination: { page: Math.max(1, query.page), pageSize, total, totalPages: Math.ceil(total / pageSize) } };

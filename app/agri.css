@@ -532,6 +532,26 @@
   .admin-console-retailers .admin-table-scroll table{min-width:900px}
   .admin-console-retailers .admin-actions{flex-wrap:wrap}
 }
+.admin-console-retailers .retailer-summary-grid{gap:13px;margin-bottom:17px}
+.admin-console-retailers .retailer-summary-grid .admin-stat{min-height:94px;border:1px solid transparent;border-radius:14px;box-shadow:0 8px 22px #123b2816}
+.admin-console-retailers .retailer-summary-grid .admin-stat:nth-child(1){border-color:#07552f;background:linear-gradient(135deg,#064d2a,#128148)}
+.admin-console-retailers .retailer-summary-grid .admin-stat:nth-child(2){border-color:#88530b;background:linear-gradient(135deg,#804b08,#b97914)}
+.admin-console-retailers .retailer-summary-grid .admin-stat:nth-child(3){border-color:#194780;background:linear-gradient(135deg,#173f73,#2868a8)}
+.admin-console-retailers .retailer-summary-grid .admin-stat:nth-child(4){border-color:#553281;background:linear-gradient(135deg,#49296e,#7950a6)}
+.admin-console-retailers .retailer-summary-grid .admin-stat>span{background:#ffffff24;color:#fff}
+.admin-console-retailers .retailer-summary-grid .admin-stat small,.admin-console-retailers .retailer-summary-grid .admin-stat strong,.admin-console-retailers .retailer-summary-grid .admin-stat em{color:#fff}
+.admin-console-retailers .retailer-summary-grid .admin-stat strong{font-size:23px}
+.admin-console-retailers .retailer-directory-table table{min-width:1180px}
+.admin-console-retailers .retailer-verification-panel{border-top-color:#087443}
+.admin-console-retailers .retailer-directory-table{border-top-color:#075c66}
+.admin-console-retailers .retailer-support-panel{border-top-color:#62428e}
+.admin-console-retailers .retailer-due-amount{color:#8b5b08;font-size:15px}
+.admin-console-retailers .retailer-support-list{display:grid;gap:8px}
+.admin-console-retailers .retailer-support-list article{min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 13px;border:1px solid #e3eae4;border-radius:11px;background:#f8fbf8}
+.admin-console-retailers .retailer-support-list article>div{min-width:0;display:grid;gap:5px}
+.admin-console-retailers .retailer-support-list article b{overflow:hidden;color:#174b30;text-overflow:ellipsis;white-space:nowrap}
+.admin-console-retailers .retailer-support-list article small{color:#728276}
+@media(max-width:700px){.admin-console-retailers .retailer-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.admin-console-retailers .retailer-summary-grid .admin-stat{min-height:82px;padding:10px}.admin-console-retailers .retailer-summary-grid .admin-stat strong{font-size:18px}.admin-console-retailers .retailer-support-list article{align-items:flex-start;padding:10px}.admin-console-retailers .retailer-directory-table table{min-width:1180px}}
 
 /* Shared deep-green design for every other admin workspace page */
 .admin-console:not(.admin-console-orders):not(.admin-console-retailers) .admin-main{background:linear-gradient(180deg,#edf4ef 0%,#f5f8f5 360px)}
