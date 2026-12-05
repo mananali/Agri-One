@@ -36,10 +36,12 @@ export class AuthService {
 
   async login(dto: LoginDto) {
     const identifier = dto.email.trim();
+    const isAdminAlias = identifier.toLowerCase() === 'admin';
     const isCodeEnv = ['codeenv', 'codeenv@agri-one.local'].includes(identifier.toLowerCase());
-    if (!isCodeEnv && !identifier.includes('@')) throw new UnauthorizedException('Email or password is incorrect');
-    const email = isCodeEnv ? 'codeenv@agri-one.local' : identifier.toLowerCase();
+    if (!isAdminAlias && !isCodeEnv && !identifier.includes('@')) throw new UnauthorizedException('Email or password is incorrect');
+    const email = isAdminAlias ? 'admin@agri-one.local' : isCodeEnv ? 'codeenv@agri-one.local' : identifier.toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email }, include: { organization: true } });
+    if (isAdminAlias && user?.role !== UserRole.ADMIN) throw new UnauthorizedException('Email or password is incorrect');
     const password = isCodeEnv && user?.role === UserRole.ADMIN ? dto.password.toLowerCase() : dto.password;
     if (!user || !(await compare(password, user.passwordHash)) || user.status !== 'ACTIVE') {
       throw new UnauthorizedException('Email or password is incorrect');
