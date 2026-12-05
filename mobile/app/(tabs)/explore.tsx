@@ -8,6 +8,18 @@ import { ProductCard } from "../../components/ProductCard";
 import { useAppStore } from "../../src/store";
 import { colors } from "../../src/theme";
 
+const homeCategoryPatterns: Record<string, RegExp> = {
+  seeds: /seed/i,
+  fertilizers: /fertiliz|manure/i,
+  pesticides: /pesticid|insecticid|fungicid|herbicid|crop.?protect/i,
+  "crop-nutrition": /crop.?nutrition|micronutrient|bio.?input|organic|plant.?growth|soil.?amend/i,
+  equipment: /equipment|tool|implement|irrigation/i,
+};
+function matchesHomeCategory(category: { slug: string; name: string }, filter: string) {
+  const pattern = homeCategoryPatterns[filter];
+  return pattern ? pattern.test(`${category.slug} ${category.name}`) : category.slug === filter;
+}
+
 export default function ProductsScreen() {
   const { categories, products, cart } = useAppStore();
   const params = useLocalSearchParams<{ category?: string }>();
@@ -16,7 +28,7 @@ export default function ProductsScreen() {
   useEffect(() => { if (typeof params.category === "string") setSelectedCategory(params.category); }, [params.category]);
 
   const visible = useMemo(() => products.filter(product =>
-    (!selectedCategory || product.category.slug === selectedCategory) &&
+    (!selectedCategory || matchesHomeCategory(product.category, selectedCategory)) &&
     `${product.name} ${product.brand?.name ?? ""} ${product.category.name}`.toLowerCase().includes(search.trim().toLowerCase()),
   ), [products, selectedCategory, search]);
   const cartCount = useMemo(() => cart.reduce((sum, line) => sum + line.quantity, 0), [cart]);
@@ -54,9 +66,9 @@ export default function ProductsScreen() {
       <Pressable accessibilityRole="button" accessibilityState={{ selected: !selectedCategory }} onPress={() => setSelectedCategory("")} style={[styles.chip, !selectedCategory && styles.chipSelected]}>
         <Text style={[styles.chipText, !selectedCategory && styles.chipTextSelected]}>All products</Text>
       </Pressable>
-      {categories.filter(item => item.slug).map(category => <Pressable accessibilityRole="button" accessibilityState={{ selected: selectedCategory === category.slug }} key={category.id} onPress={() => setSelectedCategory(category.slug)} style={[styles.chip, selectedCategory === category.slug && styles.chipSelected]}>
-        <Text style={[styles.chipText, selectedCategory === category.slug && styles.chipTextSelected]}>{category.name}</Text>
-      </Pressable>)}
+      {categories.filter(item => item.slug).map(category => { const selected = selectedCategory === category.slug || Boolean(homeCategoryPatterns[selectedCategory]?.test(`${category.slug} ${category.name}`)); return <Pressable accessibilityRole="button" accessibilityState={{ selected }} key={category.id} onPress={() => setSelectedCategory(category.slug)} style={[styles.chip, selected && styles.chipSelected]}>
+        <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{category.name}</Text>
+      </Pressable>; })}
     </ScrollView>
 
     <View style={styles.resultRow}>

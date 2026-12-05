@@ -37,5 +37,6 @@ export class ErpController {
   @Get('backups') backups() { return this.erp.backups(); }
   @Post('backups') createBackup(@Req() req: AuthenticatedRequest) { return this.erp.createDatabaseBackup(req.user.sub); }
   @Get('returns') returns() { return this.erp.returns(); }
+  @Get('inventory/movements') inventoryMovements() { return this.erp.inventoryMovements(); }
   @Post('inventory/:id/adjustment') adjustInventory(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: StockAdjustmentDto) { return this.erp.adjustInventory(req.user.sub, id, dto); }
 }

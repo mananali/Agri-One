@@ -602,3 +602,45 @@
   .admin-console:not(.admin-console-orders):not(.admin-console-retailers) .admin-toolbar{align-items:stretch;gap:8px}
   .admin-console:not(.admin-console-orders):not(.admin-console-retailers) .admin-toolbar label{min-width:0;min-height:42px}
 }
+
+/* Product and inventory workspaces mirror the six retailer app categories */
+.admin-app-category-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.admin-app-category-card{min-width:0;min-height:142px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;padding:15px 17px;border:1px solid transparent;border-radius:15px;color:#fff;text-align:left;box-shadow:0 8px 20px #173b2818;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,filter .16s ease}
+.admin-app-category-card:hover{transform:translateY(-2px);box-shadow:0 12px 25px #173b2824;filter:saturate(1.08)}
+.admin-app-category-card.is-selected{outline:3px solid #f1b93d;outline-offset:2px}
+.admin-app-category-icon{width:38px;height:38px;display:grid;place-items:center;margin-bottom:2px;border-radius:12px;background:#ffffff25;font-size:23px;font-weight:900}
+.admin-app-category-card>b{font-size:17px;font-weight:850;letter-spacing:-.2px}
+.admin-app-category-card>small{color:#ffffffdc;font-size:12px;font-weight:650}
+.admin-app-category-card>em{margin-top:3px;color:#ffffffdb;font-size:11px;font-style:normal;font-weight:750}
+.app-category-seeds{background:linear-gradient(135deg,#07532d,#138044)}
+.app-category-fertilizers{background:linear-gradient(135deg,#075c43,#149362)}
+.app-category-pesticides{background:linear-gradient(135deg,#164d6c,#197e80)}
+.app-category-crop-nutrition{background:linear-gradient(135deg,#436012,#789921)}
+.app-category-equipment{background:linear-gradient(135deg,#344875,#536db0)}
+.app-category-more{background:linear-gradient(135deg,#55366f,#8458a0)}
+.admin-products-workspace,.inventory-primary-panel{border-top-color:#075b32!important}
+.admin-filter-note{display:flex;align-items:center;gap:6px;margin:-3px 0 12px;color:#52715b;font-size:12px}
+.admin-filter-note>b{color:#125a32}
+.admin-filter-note button{padding:0;border:0;background:transparent;color:#126b3b;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer}
+.admin-app-visibility-note{display:grid;gap:4px;padding:11px 13px;border:1px solid #c9e4d0;border-radius:10px;background:linear-gradient(110deg,#eff8f1,#f7fbf7)}
+.admin-app-visibility-note>span{color:#587160;font-size:11px;font-weight:750}
+.admin-app-visibility-note>strong{color:#0b6435;font-size:14px}
+.admin-app-visibility-note>small{color:#697b6f;font-size:11px;line-height:1.45}
+.inventory-alert-stats{margin-bottom:16px}
+.inventory-alert-stats .admin-stat{min-height:91px}
+.inventory-alert-stats .admin-stat em{max-width:240px;line-height:1.35}
+.inventory-data-table{min-width:1280px}
+.inventory-expiry-panel,.inventory-history-panel{border-top-color:#17627c!important}
+.inventory-history-panel{border-top-color:#654392!important}
+.inventory-stock-badge{display:inline-flex;align-items:center;justify-content:center;padding:6px 9px;border:1px solid transparent;border-radius:20px;font-size:10px;font-weight:850;white-space:nowrap}
+.inventory-stock-badge.is-ready{border-color:#a9dabc;background:#e3f4e7;color:#0a6031}
+.inventory-stock-badge.is-low{border-color:#e8b8aa;background:#fff0e9;color:#9c3a20}
+.inventory-stock-badge.is-expiring{border-color:#e9ce8d;background:#fff4d8;color:#845800}
+.admin-console .inventory-data-table tbody tr.is-low-stock{background:#fff7f2}
+.admin-console .inventory-data-table tbody tr.is-expired{background:#fff1ef}
+.admin-console .inventory-data-table tbody tr.is-expiring{background:#fffaf0}
+.inventory-quantity-up{color:#0b713a!important;font-weight:850}
+.inventory-quantity-down{color:#a33d34!important;font-weight:850}
+.inventory-history-footnote{display:block;margin-top:10px;color:#77887c;font-size:11px}
+@media(max-width:900px){.admin-app-category-grid{gap:9px}.admin-app-category-card{min-height:128px;padding:13px}}
+@media(max-width:700px){.admin-app-category-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.admin-app-category-card{min-height:119px;padding:12px;border-radius:12px}.admin-app-category-card>b{font-size:15px}.admin-app-category-icon{width:34px;height:34px;font-size:20px}.inventory-alert-stats .admin-stat{min-height:83px}.inventory-alert-stats .admin-stat em{font-size:9px}.admin-filter-note{align-items:flex-start;flex-wrap:wrap;font-size:11px}.admin-app-visibility-note>strong{font-size:13px}}

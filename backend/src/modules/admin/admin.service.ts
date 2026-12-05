@@ -140,7 +140,7 @@ export class AdminService {
           },
           include: { category: { select: { id: true, name: true } }, brand: { select: { id: true, name: true } }, offers: true },
         });
-        if (dto.stockOnHand > 0 && product.offers[0]) await tx.inventoryMovement.create({ data: { offerId: product.offers[0].id, actorId, type: InventoryMovementType.RECEIPT, quantity: dto.stockOnHand, reason: 'Initial Agri-One inventory' } });
+        if (dto.stockOnHand > 0 && product.offers[0]) await tx.inventoryMovement.create({ data: { offerId: product.offers[0].id, actorId, type: InventoryMovementType.RECEIPT, quantity: dto.stockOnHand, reason: 'Initial Agri-One inventory', batchNumber: dto.batchNumber?.trim() || null, expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null } });
         await tx.auditEvent.create({ data: { actorId, action: 'ADMIN_PRODUCT_CREATED', entityType: 'Product', entityId: product.id, after: { name: product.name, status, imageUrl: product.imageUrl } } });
         return product;
       });
@@ -443,7 +443,7 @@ export class AdminService {
   inventory() {
     return this.prisma.productOffer.findMany({
       where: { product: { status: { not: ProductStatus.ARCHIVED } } },
-      include: { product: { select: { id: true, name: true, slug: true, imageUrl: true, category: { select: { name: true } } } }, seller: { select: { id: true, name: true, type: true } }, movements: { orderBy: { createdAt: 'desc' }, take: 5 } },
+      include: { product: { select: { id: true, name: true, slug: true, imageUrl: true, category: { select: { name: true, slug: true } } } }, seller: { select: { id: true, name: true, type: true } }, movements: { orderBy: { createdAt: 'desc' }, take: 5 } },
       orderBy: [{ stockOnHand: 'asc' }, { updatedAt: 'desc' }], take: 200,
     });
   }

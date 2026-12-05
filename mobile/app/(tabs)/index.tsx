@@ -18,6 +18,17 @@ const homeCategories = [
   { slug: "equipment", name: "Agro Tools", translation: "\u0995\u09c3\u09b7\u09bf \u09af\u09a8\u09cd\u09a4\u09cd\u09b0\u09aa\u09be\u09a4\u09bf", image: null },
   { slug: "more", name: "More", translation: "\u0985\u09a8\u09cd\u09af\u09be\u09a8\u09cd\u09af", image: null, more: true },
 ];
+const homeCategoryPatterns: Record<string, RegExp> = {
+  seeds: /seed/i,
+  fertilizers: /fertiliz|manure/i,
+  pesticides: /pesticid|insecticid|fungicid|herbicid|crop.?protect/i,
+  "crop-nutrition": /crop.?nutrition|micronutrient|bio.?input|organic|plant.?growth|soil.?amend/i,
+  equipment: /equipment|tool|implement|irrigation/i,
+};
+function productMatchesHomeCategory(product: Product, category: string) {
+  const pattern = homeCategoryPatterns[category];
+  return pattern ? pattern.test(`${product.category.slug} ${product.category.name}`) : product.category.slug === category;
+}
 
 const defaultHomeProductSections: MobileHomeProductSections = {
   pesticides: { enabled: true, title: "Top Pesticide Products (কীটনাশক)", productIds: [] },
@@ -144,7 +155,7 @@ export default function ShopScreen() {
     const cardsTimer = setInterval(refreshHomeCategoryImages, 30_000);
     return () => { active = false; clearInterval(timer); clearInterval(sectionsTimer); clearInterval(postersTimer); clearInterval(cardsTimer); };
   }, []));
-  const filteredProducts = useMemo(() => products.filter(product => (!selectedCategory || product.category.slug === selectedCategory) && `${product.name} ${product.brand?.name ?? ""} ${product.category.name}`.toLowerCase().includes(search.trim().toLowerCase())), [products, selectedCategory, search]);
+  const filteredProducts = useMemo(() => products.filter(product => (!selectedCategory || productMatchesHomeCategory(product, selectedCategory)) && `${product.name} ${product.brand?.name ?? ""} ${product.category.name}`.toLowerCase().includes(search.trim().toLowerCase())), [products, selectedCategory, search]);
   const visibleDeals = useMemo(() => [...filteredProducts].sort((a, b) => {
     const aDiscount = bestOffer(a)?.mrp ? Number(bestOffer(a)?.mrp) - Number(bestOffer(a)?.price) : 0;
     const bDiscount = bestOffer(b)?.mrp ? Number(bestOffer(b)?.mrp) - Number(bestOffer(b)?.price) : 0;
@@ -154,9 +165,7 @@ export default function ShopScreen() {
   const dealCardWidth = dealsViewportWidth * .484;
   const dealCardGap = dealsViewportWidth * .032;
   const categorySlugFor = (slug: string) => {
-    const patterns: Record<string, RegExp> = { seeds: /seed/i, fertilizers: /fertiliz|manure/i, pesticides: /pesticid|insecticid|fungicid/i, "crop-nutrition": /nutrition|fertiliz|organic|bio/i, equipment: /equipment|tool|implement/i };
-    const pattern = patterns[slug];
-    return categories.find(category => pattern?.test(`${category.slug} ${category.name}`))?.slug ?? slug;
+    return slug;
   };
   const pesticideProducts = useMemo(() => homeSectionProducts(products, productSections.pesticides, /pesticid|insecticid|fungicid/i), [products, productSections.pesticides]);
   const equipmentProducts = useMemo(() => homeSectionProducts(products, productSections.equipment, /equipment|tool|implement/i), [products, productSections.equipment]);

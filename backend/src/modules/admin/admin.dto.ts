@@ -44,6 +44,8 @@ export class AdminProductDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @IsString({ each: true }) @Matches(/^\d{6}$/, { each: true }) servicePinCodes!: string[];
   @Type(() => Number) @IsInt() @Min(1) minimumOrderQuantity = 1;
   @Type(() => Number) @IsInt() @Min(0) stockOnHand = 0;
+  @IsOptional() @IsString() @MaxLength(100) batchNumber?: string;
+  @IsOptional() @IsDateString() expiresAt?: string;
   @IsOptional() @IsIn(['DRAFT', 'PENDING_REVIEW', 'APPROVED', 'REJECTED', 'ARCHIVED']) status?: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'ARCHIVED';
 }
 

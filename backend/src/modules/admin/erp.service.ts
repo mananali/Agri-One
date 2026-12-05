@@ -319,6 +319,19 @@ export class ErpService {
     return this.prisma.orderReturnRequest.findMany({ include: { customerOrder: { include: { retailer: { select: { id: true, name: true, phone: true } }, fulfillments: { include: { lines: true } }, payments: { where: { status: PaymentStatus.PAID }, select: { amount: true } } } } }, orderBy: { requestedAt: 'desc' }, take: 500 });
   }
 
+  inventoryMovements() {
+    return this.prisma.inventoryMovement.findMany({
+      include: {
+        actor: { select: { name: true } },
+        offer: { include: {
+          product: { select: { name: true, category: { select: { name: true, slug: true } } } },
+          seller: { select: { name: true } },
+        } },
+      },
+      orderBy: { createdAt: 'desc' }, take: 500,
+    });
+  }
+
   async adjustInventory(actorId: string, id: string, dto: StockAdjustmentDto) {
     if (dto.quantityDelta === 0) throw new BadRequestException('Adjustment quantity cannot be zero');
     const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
