@@ -1,10 +1,9 @@
 import { AgriText as Text, AgriTextInput as TextInput } from "../../components/AgriText";
 import { useEffect, useMemo, useState } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { FlatList, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { Brand } from "../../components/Brand";
 import { ProductCard } from "../../components/ProductCard";
 import { useAppStore } from "../../src/store";
 import { colors } from "../../src/theme";
@@ -24,7 +23,13 @@ export default function ProductsScreen() {
 
   const header = <View>
     <View style={styles.topBar}>
-      <Brand />
+      <View style={styles.brandLockup}>
+        <Image accessibilityLabel="Agri-One logo" source={require("../../assets/images/agri-one-logo-transparent.png")} resizeMode="contain" style={styles.homeLogo} />
+        <View style={styles.brandCopy}>
+          <Text accessibilityLabel="Agri-One" style={styles.brandName}><Text style={styles.brandNameAgri}>Agri-</Text><Text style={styles.brandNameOne}>One</Text></Text>
+          <Text style={styles.brandSubtitle}>Retailer Wholesale App</Text>
+        </View>
+      </View>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open cart, ${cartCount} items`} onPress={() => router.push("/(tabs)/cart")} style={({ pressed }) => [styles.cart, pressed && styles.pressed]}>
         <SymbolView name={{ ios: "cart.fill", android: "shopping_cart", web: "shopping_cart" }} size={18} tintColor={colors.green} />
         <Text style={styles.cartText}>Cart</Text>
@@ -87,7 +92,14 @@ export default function ProductsScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#F7FAF7" },
   list: { paddingBottom: 28 },
-  topBar: { minHeight: 68, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, backgroundColor: colors.white, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#E5ECE6" },
+  topBar: { minHeight: 68, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 16, backgroundColor: colors.white, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#E5ECE6" },
+  brandLockup: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 },
+  homeLogo: { width: 44, height: 38, flexShrink: 0 },
+  brandCopy: { minWidth: 0, flexShrink: 1 },
+  brandName: { color: colors.greenDark, fontSize: 18, lineHeight: 23, fontWeight: "900", letterSpacing: -.4 },
+  brandNameAgri: { color: colors.greenDark },
+  brandNameOne: { color: colors.orange },
+  brandSubtitle: { marginTop: 1, color: colors.muted, fontSize: 8, lineHeight: 11, fontWeight: "700" },
   cart: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 11, borderWidth: 1, borderColor: "#DCEBDD", borderRadius: 22, backgroundColor: "#F0F8F1" },
   cartText: { color: colors.green, fontSize: 12, fontWeight: "800" },
   cartBadge: { minWidth: 20, height: 20, paddingHorizontal: 5, alignItems: "center", justifyContent: "center", borderRadius: 11, backgroundColor: colors.green },
