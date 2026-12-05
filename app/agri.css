@@ -428,3 +428,50 @@
 .admin-nav-group-label{font-size:11px}
 .admin-subnav button{min-height:36px;font-size:13px}
 @media(max-width:700px){.admin-sidebar nav button{min-height:43px;font-size:13px}.admin-sidebar nav button>span{width:24px;height:24px;font-size:12px}.admin-subnav button{min-height:32px;font-size:12px}}
+
+/* Orders workspace: clear green hierarchy with readable order management table */
+.admin-console-orders .admin-topbar{border-color:#0c6b37;background:linear-gradient(105deg,#075b2d 0%,#128145 100%);color:#fff;box-shadow:0 4px 14px #075b2d20}
+.admin-console-orders .admin-topbar>div:first-child span{color:#c5e4ce}
+.admin-console-orders .admin-topbar>div:last-child{color:#e1f2e5}
+.admin-console-orders .admin-live-dot{background:#b9f2c7;box-shadow:0 0 0 4px #ffffff24}
+.admin-console-orders .admin-topbar button{border-color:#ffffff42;background:#ffffff12;color:#fff}
+.admin-console-orders .admin-topbar button:hover{border-color:#ffffff8c;background:#ffffff25}
+.admin-console-orders .admin-eyebrow{display:inline-flex;align-items:center;min-height:25px;padding:0 10px;border-radius:20px;background:#e7f5eb;color:#14723d;letter-spacing:1px}
+.admin-console-orders .admin-page-heading h1{margin-top:9px;color:#183c29;font-size:35px;letter-spacing:-.8px}
+.admin-console-orders .admin-page-heading p{color:#687a6e;font-size:15px}
+.admin-console-orders .admin-panel{padding:20px;border:1px solid #dce9df;border-radius:17px;box-shadow:0 8px 26px #154a2610}
+.admin-console-orders .admin-toolbar{align-items:center;gap:14px;margin-bottom:16px}
+.admin-console-orders .admin-toolbar label{height:48px;flex:1;gap:10px;padding:0 14px;border-color:#d5e4d8;border-radius:11px;background:#fbfdfb;color:#64806c;box-shadow:inset 0 1px 2px #173f2605}
+.admin-console-orders .admin-toolbar label:focus-within{border-color:#51a66b;box-shadow:0 0 0 4px #16834a17}
+.admin-console-orders .admin-toolbar input{font-size:14px}
+.admin-console-orders .admin-toolbar>span{flex:none;padding:8px 13px;border:1px solid #d7eadc;border-radius:20px;background:#edf8f0;color:#176c39;font-size:13px;font-weight:800}
+.admin-console-orders .admin-table-scroll{overflow:auto;border:1px solid #e1ebe3;border-radius:14px;background:#fff}
+.admin-console-orders .admin-table-scroll table{min-width:1120px}
+.admin-console-orders .admin-table-scroll th{height:44px;padding:0 13px;border-bottom:1px solid #dce9df;background:#edf7f0;color:#35664a;font-size:10px;font-weight:800;letter-spacing:.75px}
+.admin-console-orders .admin-table-scroll td{height:72px;padding:11px 13px;border-top:1px solid #edf2ee;color:#46594c;font-size:13px;vertical-align:middle}
+.admin-console-orders .admin-table-scroll tbody tr:nth-child(even){background:#fbfdfb}
+.admin-console-orders .admin-table-scroll tbody tr:hover{background:#f1f8f3}
+.admin-console-orders .admin-table-scroll td:first-child b{color:#155a32;font-size:13px;font-weight:800;letter-spacing:.1px}
+.admin-console-orders .admin-table-scroll td:nth-child(2){color:#263f30;font-weight:700}
+.admin-console-orders .admin-table-scroll td:nth-child(3){color:#587361}
+.admin-console-orders .admin-table-scroll td:nth-child(4){color:#304b39;font-weight:600}
+.admin-console-orders .admin-table-scroll td:nth-child(5)>b{color:#174f2e;font-size:15px;font-weight:850}
+.admin-console-orders .admin-table-sub{display:block;margin-top:5px;color:#819087;font-size:11px;line-height:1.35}
+.admin-console-orders .admin-table-scroll td:nth-child(5) .admin-table-sub{width:max-content;padding:4px 8px;border:1px solid #f1e3c3;border-radius:20px;background:#fff8e8;color:#8a641f;font-size:10px;font-weight:700}
+.admin-console-orders .admin-status-select{min-width:132px;min-height:40px;padding:0 32px 0 11px;border:1px solid #c8e4d0;border-radius:10px;background:#f1f9f3;color:#17683a;font-family:inherit;font-size:12px;font-weight:800}
+.admin-console-orders .admin-status-select:disabled{border-color:#dbe9de;background:#f6faf7;color:#5c7865;opacity:1}
+.admin-console-orders .admin-status-select:focus{outline:3px solid #16834a20;border-color:#4ea768}
+.admin-console-orders .admin-table-scroll td:last-child{min-width:205px;color:#9aa69d}
+.admin-console-orders .admin-table-scroll td:last-child>div{padding:8px;border:1px solid #e3eee5;border-radius:10px;background:#f8fcf9}
+.admin-console-orders .admin-table-scroll td:last-child>div>b{color:#326a45;font-size:11px}
+.admin-console-orders .admin-table-scroll .admin-actions{gap:6px;margin-top:7px}
+.admin-console-orders .admin-table-scroll .admin-approve,.admin-console-orders .admin-table-scroll .admin-danger{min-height:30px;padding:0 9px;font-size:11px}
+@media(max-width:700px){
+  .admin-console-orders .admin-topbar{height:52px}
+  .admin-console-orders .admin-page-heading h1{font-size:28px}
+  .admin-console-orders .admin-panel{padding:13px}
+  .admin-console-orders .admin-toolbar{align-items:stretch;gap:9px}
+  .admin-console-orders .admin-toolbar label{min-width:0;height:43px}
+  .admin-console-orders .admin-toolbar>span{align-self:center;padding:7px 9px;font-size:11px}
+  .admin-console-orders .admin-table-scroll table{min-width:1120px}
+}
