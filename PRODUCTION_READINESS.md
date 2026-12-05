@@ -2,11 +2,13 @@
 
 **Initial assessment: Not ready for production deployment.** Local type, lint, schema and basic API checks pass, but critical security and external-service work remains. No deployment was attempted.
 
+**Local verification update:** The isolated audit flows for auth, role isolation, checkout/stock concurrency, cancellation, returns, GST invoice totals and idempotency have passed. The anonymous access sweep also passed for all 72 documented write operations. Production requirements below are still open.
+
 ## Must complete before production
 
 - [x] Fix active JWTs remaining usable after account disablement or role changes; the global guard now reloads current account status, role and organization.
 - [ ] Add login/test-login rate limiting and abuse monitoring.
-- [ ] Run isolated end-to-end tests for auth, role isolation, orders, stock concurrency, cancellation, returns, invoice totals and idempotency.
+- [x] Run isolated end-to-end tests for auth, role isolation, orders, stock concurrency, cancellation, returns, invoice totals and idempotency.
 - [ ] Configure and verify production PostgreSQL, migrations, backup/restore and private persistent upload storage.
 - [ ] Set unique production JWT and PII encryption keys; do not reuse local development secrets.
 - [ ] Set exact HTTPS frontend origins in `FRONTEND_ORIGINS` and HTTPS API base URLs in web/mobile builds.

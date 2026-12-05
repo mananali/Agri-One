@@ -16,6 +16,10 @@
 | Public catalogue read endpoints | HTTP 200 |
 | CORS from Expo Web origin | Allowed |
 | Unauthenticated admin/support routes | HTTP 401 as expected |
+| All Swagger write operations without credentials | 72/72 returned HTTP 401; public auth endpoints returned expected validation/authorization errors |
+| CORS preflight from Expo Web origin | HTTP 204 with the requested allowed origin |
+| CORS preflight from an unapproved origin | No `Access-Control-Allow-Origin` header |
+| Invalid retailer registration payload | HTTP 400; DTO validation rejected it |
 
 ## Isolated integration and build checks
 
@@ -40,6 +44,9 @@
 | COD full/partial refund and retry idempotency | Passed; payment state and ledger rows reconciled |
 | GST invoice | Passed at 18%: ₹100 taxable + ₹18 GST = ₹118; CGST/SGST ₹9 each |
 | Tenant isolation | Passed; another retailer received HTTP 403 for the test order |
+| Anonymous write-route authorization sweep | Passed; 72/72 write routes rejected unauthenticated requests |
+| CORS origin policy | Passed; Expo Web origin allowed and an unapproved origin denied |
+| Public registration DTO validation | Passed; malformed payload rejected with HTTP 400 |
 | Final audit database integrity | 0 negative/over-reserved offers; 0 order total/line-total mismatches across 4 orders |
 
 The first tenant-isolation assertion expected 404; the API correctly returned 403 Forbidden. It was recorded as a denied cross-tenant request, not an application failure.
@@ -48,6 +55,7 @@ The first tenant-isolation assertion expected 404; the API correctly returned 40
 
 - No automated unit/integration/E2E suite exists in the repository.
 - No interactive click-through of every admin menu/form, Android device test, tablet/desktop responsive sweep, load test, security scanner, or provider sandbox test has been completed.
+- The 72-operation sweep checked anonymous access control; it does not exercise each write endpoint's valid authenticated payload. The business flows listed above cover the tested flows only.
 - No Android release AAB/APK build was attempted because EAS/release signing configuration is not present.
 - All database mutation tests used the isolated local audit database. The configured `agri_one` database was not written.
 - Do not infer that every API operation passed from the Swagger route count or the successful public GET checks.
