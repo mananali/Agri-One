@@ -10,7 +10,7 @@ const CART_KEY = "agri-one-retailer-cart";
 const SAVED_KEY = "agri-one-saved-products";
 const RECENTLY_VIEWED_KEY = "agri-one-recently-viewed";
 
-export type CartLine = { offerId: string; productId: string; slug: string; name: string; brand: string; pack: string; categorySlug: string; imageUrl?: string | null; price: number; quantity: number; minimumOrderQuantity: number; stock: number };
+export type CartLine = { offerId: string; productId: string; slug: string; name: string; brand: string; pack: string; categorySlug: string; imageUrl?: string | null; price: number; mrp?: number | null; quantity: number; minimumOrderQuantity: number; stock: number; servicePinCodes: string[] };
 export type Promotion = { id: string; title: string; body: string; startsAt: string; endsAt: string; type: "FESTIVAL" | "BULK" | "REWARDS"; discountPercent: number | string | null; minimumOrderQuantity: number | null; coinsPer100: number };
 export type InboxNotification = { id: string; readAt: string | null; notification: { id: string; title: string; body: string; createdAt: string } };
 type StoreValue = {
@@ -41,6 +41,19 @@ type StoreValue = {
   toggleSavedProduct: (productId: string) => void;
   recordRecentlyViewed: (productId: string) => void;
 };
+type ServerCartEntry = { offerId: string; quantity: number; product: Omit<Product, "offers">; offer: Offer };
+
+function toCartLine(entry: ServerCartEntry): CartLine {
+  const { product, offer } = entry;
+  return {
+    offerId: entry.offerId, productId: product.id, slug: product.slug, name: product.name,
+    brand: product.brand?.name ?? offer.seller?.name ?? "Agri-One",
+    pack: [product.packSize, product.unit].filter(Boolean).join(" "), categorySlug: product.category.slug,
+    imageUrl: product.imageUrl, price: Number(offer.price), mrp: offer.mrp == null ? null : Number(offer.mrp),
+    quantity: entry.quantity, minimumOrderQuantity: offer.minimumOrderQuantity, stock: offer.availableStock,
+    servicePinCodes: (offer.serviceAreas ?? []).map(area => area.pinCode),
+  };
+}
 const StoreContext = createContext<StoreValue | null>(null);
 
 async function readToken() {
@@ -69,6 +82,7 @@ export function AppStore({ children }: { children: ReactNode }) {
   const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>([]);
   const [loadingSession, setLoadingSession] = useState(true);
   const [storageReady, setStorageReady] = useState(false);
+  const [serverCartReady, setServerCartReady] = useState(false);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const hasLiveCatalog = useRef(false);
@@ -113,6 +127,31 @@ export function AppStore({ children }: { children: ReactNode }) {
   useEffect(() => { if (storageReady) void AsyncStorage.setItem(SAVED_KEY, JSON.stringify(savedProductIds)).catch(() => undefined); }, [savedProductIds, storageReady]);
   useEffect(() => { if (storageReady) void AsyncStorage.setItem(RECENTLY_VIEWED_KEY, JSON.stringify(recentlyViewedIds)).catch(() => undefined); }, [recentlyViewedIds, storageReady]);
 
+  useEffect(() => {
+    if (!storageReady || !token || user?.role !== "RETAILER") { setServerCartReady(true); return; }
+    let active = true;
+    setServerCartReady(false);
+    void apiRequest<ServerCartEntry[]>("/orders/cart", token).then(entries => {
+      if (!active) return;
+      const remoteLines = entries.map(toCartLine);
+      setCart(localLines => {
+        const merged = new Map(remoteLines.map(line => [line.offerId, line]));
+        for (const line of localLines) if (!line.offerId.startsWith("demo-offer-")) merged.set(line.offerId, line);
+        return [...merged.values()];
+      });
+    }).catch(() => undefined).finally(() => { if (active) setServerCartReady(true); });
+    return () => { active = false; };
+  }, [storageReady, token, user?.role]);
+
+  useEffect(() => {
+    if (!storageReady || !serverCartReady || !token || user?.role !== "RETAILER") return;
+    const items = cart.filter(line => !line.offerId.startsWith("demo-offer-")).map(({ offerId, quantity }) => ({ offerId, quantity }));
+    const timer = setTimeout(() => {
+      void apiRequest("/orders/cart", token, { method: "PUT", body: JSON.stringify({ items }) }).catch(() => undefined);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [storageReady, serverCartReady, token, user?.role, cart]);
+
   const loadCatalog = useCallback(async (silent = false) => {
     if (!silent) setLoadingCatalog(true);
     setCatalogError("");
@@ -129,11 +168,14 @@ export function AppStore({ children }: { children: ReactNode }) {
       setProducts(liveProducts);
       setCart(previous => previous.flatMap(line => {
         const product = liveProducts.find(item => item.id === line.productId);
-        const offer = product?.offers.find(item => item.id === line.offerId);
+        const currentOffer = product?.offers.find(item => item.id === line.offerId);
+        const offer = currentOffer?.serviceAreas?.length ? currentOffer : product?.offers
+          .filter(item => item.availableStock >= item.minimumOrderQuantity && (item.serviceAreas?.length ?? 0) > 0)
+          .sort((a, b) => Number(a.price) - Number(b.price))[0];
         if (!product || !offer) return [];
         const quantity = Math.min(line.quantity, offer.availableStock);
         if (quantity < offer.minimumOrderQuantity) return [];
-        return [{ ...line, slug: product.slug, name: product.name, brand: product.brand?.name ?? offer.seller?.name ?? "Agri-One", pack: [product.packSize, product.unit].filter(Boolean).join(" "), categorySlug: product.category.slug, imageUrl: product.imageUrl, price: Number(offer.price), quantity, minimumOrderQuantity: offer.minimumOrderQuantity, stock: offer.availableStock }];
+        return [{ ...line, offerId: offer.id, slug: product.slug, name: product.name, brand: product.brand?.name ?? offer.seller?.name ?? "Agri-One", pack: [product.packSize, product.unit].filter(Boolean).join(" "), categorySlug: product.category.slug, imageUrl: product.imageUrl, price: Number(offer.price), mrp: offer.mrp == null ? null : Number(offer.mrp), quantity, minimumOrderQuantity: offer.minimumOrderQuantity, stock: offer.availableStock, servicePinCodes: (offer.serviceAreas ?? []).map(area => area.pinCode) }];
       }));
       setCategories([{ id: "all", name: "All products", slug: "" }, ...categoryList]);
       setPromotions(promotionList);
@@ -227,7 +269,7 @@ export function AppStore({ children }: { children: ReactNode }) {
       const existing = previous.find(line => line.offerId === offer.id);
       const quantity = Math.min((existing?.quantity ?? 0) + Math.max(offer.minimumOrderQuantity, requestedQuantity ?? offer.minimumOrderQuantity), offer.availableStock);
       if (quantity < offer.minimumOrderQuantity) return previous;
-      const line: CartLine = { offerId: offer.id, productId: product.id, slug: product.slug, name: product.name, brand: product.brand?.name ?? offer.seller?.name ?? "Agri-One", pack: [product.packSize, product.unit].filter(Boolean).join(" "), categorySlug: product.category.slug, imageUrl: product.imageUrl, price: Number(offer.price), quantity, minimumOrderQuantity: offer.minimumOrderQuantity, stock: offer.availableStock };
+      const line: CartLine = { offerId: offer.id, productId: product.id, slug: product.slug, name: product.name, brand: product.brand?.name ?? offer.seller?.name ?? "Agri-One", pack: [product.packSize, product.unit].filter(Boolean).join(" "), categorySlug: product.category.slug, imageUrl: product.imageUrl, price: Number(offer.price), mrp: offer.mrp == null ? null : Number(offer.mrp), quantity, minimumOrderQuantity: offer.minimumOrderQuantity, stock: offer.availableStock, servicePinCodes: (offer.serviceAreas ?? []).map(area => area.pinCode) };
       return existing ? previous.map(item => item.offerId === offer.id ? { ...line } : item) : [...previous, line];
     });
   }, []);

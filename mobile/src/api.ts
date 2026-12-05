@@ -61,6 +61,7 @@ export type Session = { accessToken: string; user: User; organization: Organizat
 export type Offer = {
   id: string;
   source?: "MARKETPLACE" | "AGRI_ONE_STOCK";
+  serviceAreas?: Array<{ pinCode: string }>;
   price: number | string;
   mrp?: number | string | null;
   availableStock: number;
@@ -80,11 +81,15 @@ export type Product = {
   offers: Offer[];
 };
 export type MobileHomeTopSelling = { enabled: boolean; title: string; subtitle: string; products: Product[] };
+export type MobileHomeOfferPoster = { id: string; imageUrl: string };
+export type MobileHomeProductSection = { enabled: boolean; title: string; productIds: string[] };
+export type MobileHomeProductSections = Record<"pesticides" | "equipment" | "fertilizers" | "seeds", MobileHomeProductSection>;
 export type CatalogBrand = { id: string; name: string; slug: string; description?: string | null; imageUrl?: string | null };
 export type CatalogCategory = { id: string; name: string; slug: string; description?: string | null };
 export type OrganizationRecord = { id: string; name: string; email?: string | null; type: string; verificationStatus: string };
 export type ComplianceDocument = { id: string; documentType: string; originalName: string; reviewStatus: string; reviewReason: string | null; createdAt: string };
 export type DeliveryAddress = { id: string; label: string; recipientName: string; phone: string; address: string; area: string; district: string; pinCode: string; isDefault: boolean; createdAt: string; updatedAt: string };
+export type RetailerShopDetails = { shopName: string; pinCode: string; city: string; district: string; state: string; shopNumber: string; area: string; landmark: string; verificationStatus: string; isLocked: boolean };
 export type Wallet = { id: string; balance: number | string; coinBalance: number; transactions: Array<{ id: string; type: "CREDIT" | "DEBIT"; amount: number | string; coinDelta: number; description: string; createdAt: string }> };
 export type CertificateApplication = { id: string; certificate: string; purpose: string | null; status: string; reviewReason: string | null; createdAt: string; updatedAt: string };
 export type RetailerBusinessProfile = { gstin: string; panNumber: string; bankAccountName: string; bankAccountNumber: string; bankIfsc: string; verificationStatus: string; isLocked: boolean };
@@ -107,6 +112,7 @@ export type Order = {
   fulfillments?: Array<{
     id: string;
     status: string;
+    shipment?: { status: string } | null;
     lines: Array<{
       id: string;
       offerId: string;

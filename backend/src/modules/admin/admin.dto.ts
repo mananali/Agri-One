@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 export class ReviewOrganizationDto {
   @IsIn(['APPROVED', 'REJECTED', 'NEEDS_CORRECTION']) status!: 'APPROVED' | 'REJECTED' | 'NEEDS_CORRECTION';
@@ -34,10 +34,12 @@ export class AdminProductDto {
   @IsOptional() @IsString() @MaxLength(2000) description?: string;
   @IsString() @MaxLength(80) packSize!: string;
   @IsString() @MaxLength(30) unit!: string;
+  @IsOptional() @IsString() @MaxLength(20) hsnCode?: string;
   @IsOptional() @IsString() @MaxLength(500) imageUrl?: string;
   @Type(() => Number) @IsNumber() @Min(0) price!: number;
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0) mrp?: number;
   @Type(() => Number) @IsNumber() @Min(0) @Max(100) taxRate = 0;
+  @IsOptional() @IsBoolean() taxInclusivePrice?: boolean;
   @IsString() @MaxLength(80) sellerSku!: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @IsString({ each: true }) @Matches(/^\d{6}$/, { each: true }) servicePinCodes!: string[];
   @Type(() => Number) @IsInt() @Min(1) minimumOrderQuantity = 1;
@@ -113,11 +115,35 @@ export class AdminPromotionDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100000) coinsPer100?: number;
 }
 
+export class UpdateHomeOfferPosterDto {
+  @IsString() @MaxLength(120) title!: string;
+  @IsOptional() @IsDateString() startsAt?: string | null;
+  @IsOptional() @IsDateString() endsAt?: string | null;
+  @IsBoolean() isActive!: boolean;
+}
+
+export class ReorderHomeOfferPostersDto {
+  @IsArray() @ArrayMaxSize(10) @ArrayUnique() @IsString({ each: true }) @MaxLength(100, { each: true }) ids!: string[];
+}
+
 export class MobileHomeTopSellingDto {
   @IsBoolean() enabled!: boolean;
   @IsString() @MaxLength(80) title!: string;
   @IsString() @MaxLength(160) subtitle!: string;
   @IsArray() @ArrayMaxSize(9) @ArrayUnique() @IsString({ each: true }) @MaxLength(100, { each: true }) productIds!: string[];
+}
+
+export class MobileHomeProductSectionDto {
+  @IsBoolean() enabled!: boolean;
+  @IsString() @MaxLength(100) title!: string;
+  @IsArray() @ArrayMaxSize(12) @ArrayUnique() @IsString({ each: true }) @MaxLength(100, { each: true }) productIds!: string[];
+}
+
+export class MobileHomeProductSectionsDto {
+  @ValidateNested() @Type(() => MobileHomeProductSectionDto) pesticides!: MobileHomeProductSectionDto;
+  @ValidateNested() @Type(() => MobileHomeProductSectionDto) equipment!: MobileHomeProductSectionDto;
+  @ValidateNested() @Type(() => MobileHomeProductSectionDto) fertilizers!: MobileHomeProductSectionDto;
+  @ValidateNested() @Type(() => MobileHomeProductSectionDto) seeds!: MobileHomeProductSectionDto;
 }
 
 export class AdminPaymentStatusDto {

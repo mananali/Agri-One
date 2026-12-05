@@ -7,7 +7,7 @@ import { Panel } from "../components/Controls";
 import { useAppStore } from "../src/store";
 import { colors } from "../src/theme";
 
-const tones = ["#E7F3E8", "#EFF4DA", "#FCEDE6", "#EAF1F8", "#F2ECF8", "#E8F2EF"];
+const tones = ["#F6FAF5", "#F4F9F3", "#F6FAF5", "#F4F9F3", "#F6FAF5", "#F4F9F3"];
 const glyphs = ["✳", "❋", "◉", "⚙", "❧", "⌕"];
 
 export default function CategoriesScreen() {
@@ -20,4 +20,4 @@ export default function CategoriesScreen() {
   </ScrollView></SafeAreaView>;
 }
 
-const styles = StyleSheet.create({ safe: { flex: 1, backgroundColor: colors.canvas }, content: { padding: 18, paddingBottom: 32 }, title: { marginTop: 28, color: colors.dark, fontSize: 25, fontWeight: "900" }, subtitle: { marginTop: 5, color: colors.muted, fontSize: 13 }, grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginTop: 20 }, card: { width: "48.5%", marginBottom: 10 }, panel: { minHeight: 126, justifyContent: "center", borderWidth: 0 }, glyph: { color: colors.green, fontSize: 24 }, name: { marginTop: 8, color: colors.dark, fontSize: 14, fontWeight: "800" }, meta: { marginTop: 3, color: colors.muted, fontSize: 10 }, section: { marginTop: 18, marginBottom: 10, color: colors.dark, fontWeight: "900", fontSize: 17 }, link: { marginBottom: 9, padding: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, linkTitle: { color: colors.dark, fontWeight: "700", fontSize: 13 }, arrow: { color: colors.green, fontSize: 23 } });
+const styles = StyleSheet.create({ safe: { flex: 1, backgroundColor: colors.canvas }, content: { padding: 18, paddingBottom: 32 }, title: { marginTop: 28, color: colors.dark, fontSize: 25, fontWeight: "900" }, subtitle: { marginTop: 5, color: colors.muted, fontSize: 13 }, grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginTop: 20 }, card: { width: "48.5%", marginBottom: 10 }, panel: { minHeight: 126, justifyContent: "center", borderColor: colors.line }, glyph: { color: colors.green, fontSize: 24 }, name: { marginTop: 8, color: colors.dark, fontSize: 14, fontWeight: "800" }, meta: { marginTop: 3, color: colors.muted, fontSize: 10 }, section: { marginTop: 18, marginBottom: 10, color: colors.dark, fontWeight: "900", fontSize: 17 }, link: { marginBottom: 9, padding: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, linkTitle: { color: colors.dark, fontWeight: "700", fontSize: 13 }, arrow: { color: colors.green, fontSize: 23 } });

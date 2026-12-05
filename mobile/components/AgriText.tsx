@@ -66,12 +66,8 @@ function textStyle(style: StyleProp<TextStyle>, children: ReactNode, variant?: T
   const sourceWeight = weightValue(flattened?.fontWeight);
   const fontWeight: TextStyle["fontWeight"] = isImportantNumber(children)
     ? "700"
-    : role === "brand" ? "800"
-    : role === "mainHeading" ? "700"
-    : role === "sectionHeading" ? "600"
-    : role === "cardTitle" ? (sourceWeight >= 600 ? "600" : "500")
-    : role === "price" ? "700"
-    : sourceWeight >= 600 ? "500"
+    : sourceWeight >= 700 ? "700"
+    : sourceWeight >= 600 ? "600"
     : sourceWeight >= 500 ? "500" : "400";
   const bengali = containsBengali(children);
   const lineHeight = roleStyle.lineHeight + (bengali ? 2 : 0);
@@ -96,7 +92,7 @@ export const AgriTextInput = forwardRef<NativeTextInputInstance, TextInputProps>
   return <NativeTextInput
     ref={ref}
     {...props}
-    placeholderTextColor={normalizedNeutralColor(placeholderTextColor) ?? placeholderTextColor ?? colors.muted}
+    placeholderTextColor={placeholderTextColor ?? colors.muted}
     style={textStyle(style, inputText)}
   />;
 });

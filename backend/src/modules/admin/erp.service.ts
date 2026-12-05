@@ -186,6 +186,20 @@ export class ErpService {
       if (amount.gt(remaining)) throw new BadRequestException(`Refund exceeds the remaining receipt value of ${remaining.toFixed(2)}`);
       await this.debitAccount(tx, dto.accountId, amount);
       const refund = await tx.financialTransaction.create({ data: { idempotencyKey: key, type: FinancialTransactionType.REFUND, amount, accountId: dto.accountId, partyOrganizationId: receipt.partyOrganizationId, customerOrderId: receipt.customerOrderId, reference: receipt.id, note: dto.reason.trim(), actorId } });
+      const payments = await tx.payment.findMany({
+        where: { customerOrderId: receipt.customerOrderId, status: { in: [PaymentStatus.PAID, PaymentStatus.PARTIALLY_REFUNDED, PaymentStatus.REFUNDED] } },
+        select: { id: true, amount: true },
+      });
+      if (payments.length) {
+        const captured = payments.reduce((total, payment) => total.add(payment.amount), new Prisma.Decimal(0));
+        const refunded = await tx.financialTransaction.aggregate({ where: { customerOrderId: receipt.customerOrderId, type: FinancialTransactionType.REFUND }, _sum: { amount: true } });
+        const refundedTotal = refunded._sum.amount ?? new Prisma.Decimal(0);
+        const status = refundedTotal.gte(captured) ? PaymentStatus.REFUNDED : PaymentStatus.PARTIALLY_REFUNDED;
+        await tx.payment.updateMany({
+          where: { customerOrderId: receipt.customerOrderId, status: { in: [PaymentStatus.PAID, PaymentStatus.PARTIALLY_REFUNDED, PaymentStatus.REFUNDED] } },
+          data: { status },
+        });
+      }
       await tx.auditEvent.create({ data: { actorId, action: 'RETAILER_PAYMENT_REFUNDED', entityType: 'FinancialTransaction', entityId: refund.id, after: { receiptTransactionId: receipt.id, amount: amount.toString(), accountId: dto.accountId, reason: dto.reason.trim() } } });
       return refund;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 5000, timeout: 15000 });

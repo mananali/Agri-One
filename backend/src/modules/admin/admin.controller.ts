@@ -1,13 +1,14 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Put, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, Res, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import type { HomeOfferPoster } from '../../common/home-offer-posters';
 import { Roles } from '../../common/auth.decorator';
 import type { AuthenticatedRequest } from '../../common/auth.types';
-import { AdminCatalogStatusDto, AdminListQueryDto, AdminNamedRecordDto, AdminNotificationDto, AdminOfferDto, AdminOrganizationsQueryDto, AdminOrderStatusDto, AdminPaymentStatusDto, AdminPermissionsDto, AdminProductDto, AdminPromotionDto, AdminSettingDto, AdminShipmentStatusDto, AdminUserStatusDto, MobileHomeTopSellingDto, ReviewCertificateApplicationDto, ReviewKycDocumentDto, ReviewOrganizationDto, ReviewProductDto, ReviewReturnRequestDto } from './admin.dto';
+import { AdminCatalogStatusDto, AdminListQueryDto, AdminNamedRecordDto, AdminNotificationDto, AdminOfferDto, AdminOrganizationsQueryDto, AdminOrderStatusDto, AdminPaymentStatusDto, AdminPermissionsDto, AdminProductDto, AdminPromotionDto, AdminSettingDto, AdminShipmentStatusDto, AdminUserStatusDto, MobileHomeProductSectionsDto, MobileHomeTopSellingDto, ReorderHomeOfferPostersDto, ReviewCertificateApplicationDto, ReviewKycDocumentDto, ReviewOrganizationDto, ReviewProductDto, ReviewReturnRequestDto, UpdateHomeOfferPosterDto } from './admin.dto';
 import { AdminService } from './admin.service';
 import { UpdateShopDetailsDto } from '../auth/shop-details.dto';
 
@@ -54,6 +55,36 @@ export class AdminController {
   @Patch('orders/:id/status') setOrderStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminOrderStatusDto) { return this.admin.setOrderStatus(req.user.sub, id, dto); }
   @Get('catalog-structure') catalogStructure() { return this.admin.organizationsListRecords(); }
   @Get('home-category-cards') homeCategoryCards() { return this.admin.homeCategoryCards(); }
+  @Get('promotions/home-posters') mobileHomeOfferPosters() { return this.admin.homeOfferPosters(); }
+  @Post('promotions/home-posters') @UseInterceptors(FilesInterceptor('images', 10, { limits: { files: 10, fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, callback) => callback(['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype) ? null : new BadRequestException('Choose JPG, PNG, WebP, or AVIF posters'), ['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype)) }))
+  async uploadMobileHomeOfferPosters(@Req() req: AuthenticatedRequest, @UploadedFiles() files?: Array<{ originalname: string; mimetype: string; buffer: Buffer }>) {
+    if (!files?.length) throw new BadRequestException('Choose at least one poster image under 5 MB');
+    const directory = join(process.cwd(), 'uploads', 'home-offer-posters');
+    await mkdir(directory, { recursive: true });
+    const uploaded: HomeOfferPoster[] = [];
+    try {
+      for (const file of files) {
+        const extension = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif' } as Record<string, string>)[file.mimetype];
+        const id = randomUUID();
+        const imageUrl = `/uploads/home-offer-posters/${id}${extension}`;
+        await writeFile(join(directory, `${id}${extension}`), file.buffer, { flag: 'wx' });
+        uploaded.push({ id, imageUrl, title: file.originalname.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').slice(0, 120) || 'Offer poster', startsAt: null, endsAt: null, isActive: true });
+      }
+      return await this.admin.addHomeOfferPosters(req.user.sub, uploaded);
+    } catch (error) {
+      await Promise.all(uploaded.map((poster) => unlink(join(directory, basename(poster.imageUrl))).catch(() => undefined)));
+      throw error;
+    }
+  }
+  @Delete('promotions/home-posters/:id')
+  async deleteMobileHomeOfferPoster(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const removed = await this.admin.deleteHomeOfferPoster(req.user.sub, id);
+    const prefix = '/uploads/home-offer-posters/';
+    if (removed.imageUrl.startsWith(prefix)) await unlink(join(process.cwd(), 'uploads', 'home-offer-posters', basename(removed.imageUrl))).catch(() => undefined);
+    return { id: removed.id };
+  }
+  @Patch('promotions/home-posters/:id') updateMobileHomeOfferPoster(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: UpdateHomeOfferPosterDto) { return this.admin.updateHomeOfferPoster(req.user.sub, id, dto); }
+  @Post('promotions/home-posters/reorder') reorderMobileHomeOfferPosters(@Req() req: AuthenticatedRequest, @Body() dto: ReorderHomeOfferPostersDto) { return this.admin.reorderHomeOfferPosters(req.user.sub, dto); }
   @Post('home-category-cards/:slug/image') @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype)) }))
   async uploadHomeCategoryCardImage(@Req() req: AuthenticatedRequest, @Param('slug') slug: string, @UploadedFile() file?: { originalname: string; mimetype: string; buffer: Buffer }) {
     if (!HOME_CATEGORY_CARD_SLUGS.includes(slug)) throw new BadRequestException('Unknown home category card');
@@ -93,6 +124,7 @@ export class AdminController {
   @Patch('notifications/:id/status') setNotificationStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminCatalogStatusDto) { return this.admin.setNotificationStatus(req.user.sub, id, dto.isActive); }
   @Get('settings') settings() { return this.admin.settings(); }
   @Put('settings/:key') updateSetting(@Req() req: AuthenticatedRequest, @Param('key') key: string, @Body() dto: AdminSettingDto) { return this.admin.updateSetting(req.user.sub, key, dto.value); }
+  @Put('mobile-home/product-sections') saveMobileHomeProductSections(@Req() req: AuthenticatedRequest, @Body() dto: MobileHomeProductSectionsDto) { return this.admin.saveMobileHomeProductSections(req.user.sub, dto); }
   @Put('mobile-home/top-selling') saveMobileHomeTopSelling(@Req() req: AuthenticatedRequest, @Body() dto: MobileHomeTopSellingDto) { return this.admin.updateSetting(req.user.sub, 'mobile.home.top-selling', { enabled: dto.enabled, title: dto.title, subtitle: dto.subtitle, productIds: dto.productIds }); }
   @Get('promotions') promotions() { return this.admin.promotions(true); }
   @Post('promotions') createPromotion(@Req() req: AuthenticatedRequest, @Body() dto: AdminPromotionDto) { return this.admin.createPromotion(req.user.sub, dto); }

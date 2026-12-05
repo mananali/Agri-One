@@ -30,6 +30,6 @@ const styles = StyleSheet.create({
   disabled: { opacity: .48 }, pressed: { opacity: .83, transform: [{ scale: .99 }] },
   field: { gap: 8 }, label: { color: colors.dark, fontWeight: "700", fontSize: 12 },
   input: { height: 48, paddingHorizontal: 13, borderWidth: 1, borderColor: colors.line, borderRadius: 10, backgroundColor: colors.white, color: colors.dark, fontSize: 14 },
-  panel: { padding: 16, borderRadius: 15, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  panel: { padding: 16, borderRadius: 15, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
   empty: { alignItems: "center", paddingVertical: 40, paddingHorizontal: 28 }, emptyIcon: { width: 56, height: 56, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.greenTint }, emptyTitle: { marginTop: 14, color: colors.dark, fontSize: 17, fontWeight: "800", textAlign: "center" }, emptyText: { marginTop: 7, color: colors.muted, textAlign: "center", fontSize: 13, lineHeight: 19 },
 });

@@ -1,6 +1,7 @@
 export type MarketplaceProduct = {
   id: string;
   offerId?: string;
+  servicePinCodes?: string[];
   slug: string;
   name: string;
   brand: string;

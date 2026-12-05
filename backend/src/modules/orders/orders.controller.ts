@@ -1,8 +1,8 @@
-import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../../common/auth.decorator';
 import type { AuthenticatedRequest } from '../../common/auth.types';
-import { CheckoutDto, CreateReturnRequestDto, FulfillmentDecisionDto } from './orders.dto';
+import { CheckoutDto, CreateReturnRequestDto, FulfillmentDecisionDto, ReplaceRetailerCartDto } from './orders.dto';
 import { DeliveryAddressDto, UpdateDeliveryAddressDto } from './account.dto';
 import { OrdersService } from './orders.service';
 import { StatementQueryDto } from './statement.dto';
@@ -15,6 +15,14 @@ export class OrdersController {
   @Post('checkout') @Roles('RETAILER')
   @ApiOperation({ summary: 'Place a retailer order; reserves stock and splits fulfillment by seller and source' })
   checkout(@Req() request: AuthenticatedRequest, @Body() dto: CheckoutDto, @Headers('idempotency-key') idempotencyKey?: string) { return this.orders.checkout(request.user, dto, idempotencyKey); }
+  @Get('cart') @Roles('RETAILER')
+  @ApiOperation({ summary: 'Get the signed-in retailer organization cart with live offer details' })
+  cart(@Req() request: AuthenticatedRequest) { return this.orders.getCart(request.user); }
+  @Put('cart') @Roles('RETAILER')
+  @ApiOperation({ summary: 'Replace the signed-in retailer organization cart; quantities are validated against live stock' })
+  replaceCart(@Req() request: AuthenticatedRequest, @Body() dto: ReplaceRetailerCartDto) { return this.orders.replaceCart(request.user, dto); }
+  @Delete('cart') @Roles('RETAILER')
+  clearCart(@Req() request: AuthenticatedRequest) { return this.orders.clearCart(request.user); }
   @Get() @Roles('RETAILER', 'SUPPLIER', 'ADMIN', 'WAREHOUSE', 'DELIVERY', 'FINANCE', 'SUPPORT')
   list(@Req() request: AuthenticatedRequest) { return this.orders.listOrders(request.user); }
   @Get('addresses') @Roles('RETAILER')

@@ -7,6 +7,7 @@ type CatalogOffer = {
   price: number | string;
   mrp?: number | string | null;
   availableStock?: number;
+  serviceAreas?: Array<{ pinCode: string }>;
   seller?: { name: string };
 };
 
@@ -38,14 +39,17 @@ const categoryMedia: Record<string, Pick<MarketplaceProduct, "art" | "tone" | "i
 
 function toProduct(record: CatalogRecord): MarketplaceProduct {
   const sortedOffers = [...(record.offers ?? [])].sort((a, b) => Number(a.price) - Number(b.price));
-  const offer = sortedOffers.find((item) => (item.availableStock ?? 0) > 0) ?? sortedOffers[0];
+  const inStockOffers = sortedOffers.filter((item) => (item.availableStock ?? 0) > 0);
+  const serviceableOffer = inStockOffers.find((item) => (item.serviceAreas?.length ?? 0) > 0);
+  const offer = serviceableOffer ?? inStockOffers[0] ?? sortedOffers[0];
   const price = Number(offer?.price ?? 0);
   const mrp = Number(offer?.mrp ?? price);
   const media = categoryMedia[record.category.slug] ?? categoryMedia.equipment;
 
   return {
     id: marketplaceProducts.find((product) => product.slug === record.slug)?.id ?? record.id,
-    offerId: offer?.id,
+    offerId: serviceableOffer?.id,
+    servicePinCodes: serviceableOffer?.serviceAreas?.map((area) => area.pinCode) ?? [],
     slug: record.slug,
     name: record.name,
     brand: record.brand?.name ?? offer?.seller?.name ?? "Agri-One",
@@ -55,7 +59,7 @@ function toProduct(record: CatalogRecord): MarketplaceProduct {
     mrp,
     rating: 0,
     reviews: "New",
-    badge: (offer?.availableStock ?? 0) > 0 ? "In stock" : "Out of stock",
+    badge: serviceableOffer ? "In stock" : "Unavailable",
     ...media,
     image: record.imageUrl ? (record.imageUrl.startsWith("http") ? record.imageUrl : `${new URL(API_BASE).origin}${record.imageUrl}`) : media.image,
     imageAlt: `${record.name} product image`,

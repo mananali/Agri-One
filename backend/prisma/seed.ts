@@ -13,6 +13,12 @@ const brands = [
   'OmniFert', 'SABIC', 'Yara', 'Mavuno', 'AgriGrow', 'Indo-American Seeds',
   'East-West Seed', 'Namdhari Seeds', 'Gharda', 'Agrofil', 'Katyayani', 'AgriCare',
 ];
+const launchPinCodes = [
+  '735122', '735210', '735211', '735301', '735303', '735304', '736101', '736131',
+  '736133', '736134', '736135', '736145', '736146', '736156', '736157', '736158',
+  '736159', '736160', '736165', '736167', '736168', '736169', '736170', '736171',
+  '736172', '736176', '736179', '736207',
+];
 
 const products = [
   { name: 'Urea Fertilizer 46% N', slug: 'urea-fertilizer-46', category: 'fertilizers', brand: 'OmniFert', packSize: '45 kg', unit: 'bag', price: 266, mrp: 280, stock: 180 },
@@ -65,11 +71,13 @@ async function main() {
       update: { productId: product.id, price: item.price, mrp: item.mrp, stockOnHand: item.stock, isActive: true, source: FulfillmentSource.MARKETPLACE },
       create: { productId: product.id, sellerOrganizationId: supplier.id, source: FulfillmentSource.MARKETPLACE, sellerSku, price: item.price, mrp: item.mrp, stockOnHand: item.stock, isActive: true },
     });
-    await prisma.offerServiceArea.upsert({
-      where: { offerId_pinCode: { offerId: offer.id, pinCode: '736101' } },
-      update: {},
-      create: { offerId: offer.id, pinCode: '736101' },
-    });
+    for (const pinCode of launchPinCodes) {
+      await prisma.offerServiceArea.upsert({
+        where: { offerId_pinCode: { offerId: offer.id, pinCode } },
+        update: {},
+        create: { offerId: offer.id, pinCode },
+      });
+    }
   }
 
   console.info(`Seeded ${categories.length} categories, ${brands.length} brands, and ${products.length} approved products (5 each for fertilizers, seeds, and pesticides).`);

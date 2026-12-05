@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { access } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AdminListQueryDto, AdminNamedRecordDto, AdminNotificationDto, AdminOfferDto, AdminOrganizationsQueryDto, AdminOrderStatusDto, AdminPaymentStatusDto, AdminPermissionsDto, AdminProductDto, AdminPromotionDto, AdminSettingDto, AdminShipmentStatusDto, AdminUserStatusDto, ReviewCertificateApplicationDto, ReviewKycDocumentDto, ReviewOrganizationDto, ReviewProductDto, ReviewReturnRequestDto } from './admin.dto';
+import { HOME_OFFER_POSTER_SETTING_KEY, MAX_HOME_OFFER_POSTERS, readHomeOfferPosters, type HomeOfferPoster } from '../../common/home-offer-posters';
+import { MOBILE_HOME_PRODUCT_SECTIONS_SETTING_KEY, MOBILE_HOME_PRODUCT_SECTION_KEYS, readMobileHomeProductSections, type MobileHomeProductSectionKey } from '../../common/mobile-home-product-sections';
+import { AdminListQueryDto, AdminNamedRecordDto, AdminNotificationDto, AdminOfferDto, AdminOrganizationsQueryDto, AdminOrderStatusDto, AdminPaymentStatusDto, AdminPermissionsDto, AdminProductDto, AdminPromotionDto, AdminSettingDto, AdminShipmentStatusDto, AdminUserStatusDto, MobileHomeProductSectionsDto, ReorderHomeOfferPostersDto, ReviewCertificateApplicationDto, ReviewKycDocumentDto, ReviewOrganizationDto, ReviewProductDto, ReviewReturnRequestDto, UpdateHomeOfferPosterDto } from './admin.dto';
 import { UpdateShopDetailsDto } from '../auth/shop-details.dto';
 
 @Injectable()
@@ -133,7 +135,7 @@ export class AdminService {
         const product = await tx.product.create({
           data: {
             name: dto.name.trim(), slug: `${baseSlug}-${randomUUID().slice(0, 6)}`, categoryId: category.id, brandId: brand?.id ?? null,
-            description: dto.description?.trim() || null, imageUrl: dto.imageUrl || null, packSize: dto.packSize.trim(), unit: dto.unit.trim(), taxRate: dto.taxRate, status,
+            description: dto.description?.trim() || null, imageUrl: dto.imageUrl || null, packSize: dto.packSize.trim(), unit: dto.unit.trim(), hsnCode: dto.hsnCode?.trim() || null, taxRate: dto.taxRate, taxInclusivePrice: dto.taxInclusivePrice ?? false, status,
             offers: { create: { sellerOrganizationId: organization.id, source: FulfillmentSource.AGRI_ONE_STOCK, sellerSku: dto.sellerSku.trim(), price: dto.price, mrp: dto.mrp ?? dto.price, minimumOrderQuantity: dto.minimumOrderQuantity, stockOnHand: dto.stockOnHand, isActive: status === ProductStatus.APPROVED, serviceAreas: { create: dto.servicePinCodes.map((pinCode) => ({ pinCode })) } } },
           },
           include: { category: { select: { id: true, name: true } }, brand: { select: { id: true, name: true } }, offers: true },
@@ -160,7 +162,7 @@ export class AdminService {
     const offer = current.offers[0];
     if (offer && dto.stockOnHand < offer.reservedQuantity) throw new BadRequestException('Stock cannot be set below the quantity reserved for open orders');
     const updated = await this.prisma.$transaction(async (tx) => {
-      const product = await tx.product.update({ where: { id }, data: { name: dto.name.trim(), categoryId: category.id, brandId: brand?.id ?? null, description: dto.description?.trim() || null, imageUrl: dto.imageUrl || null, packSize: dto.packSize.trim(), unit: dto.unit.trim(), taxRate: dto.taxRate, status, rejectionReason: null } });
+      const product = await tx.product.update({ where: { id }, data: { name: dto.name.trim(), categoryId: category.id, brandId: brand?.id ?? null, description: dto.description?.trim() || null, imageUrl: dto.imageUrl || null, packSize: dto.packSize.trim(), unit: dto.unit.trim(), hsnCode: dto.hsnCode?.trim() || null, taxRate: dto.taxRate, taxInclusivePrice: dto.taxInclusivePrice ?? current.taxInclusivePrice, status, rejectionReason: null } });
       if (offer) {
         const offerChanged = await tx.productOffer.updateMany({ where: { id: offer.id, stockOnHand: offer.stockOnHand, reservedQuantity: { lte: dto.stockOnHand } }, data: { sellerSku: dto.sellerSku.trim(), price: dto.price, mrp: dto.mrp ?? dto.price, minimumOrderQuantity: dto.minimumOrderQuantity, stockOnHand: dto.stockOnHand, isActive: active } });
         if (offerChanged.count !== 1) throw new ConflictException('Inventory changed while saving this product; refresh and retry');
@@ -241,6 +243,49 @@ export class AdminService {
     const updated = await this.prisma.homeCategoryCard.upsert({ where: { slug }, create: { slug, imageUrl }, update: { imageUrl } });
     await this.prisma.auditEvent.create({ data: { actorId, action: 'HOME_CATEGORY_CARD_IMAGE_UPDATED', entityType: 'HomeCategoryCard', entityId: slug, before: current ? { imageUrl: current.imageUrl } : undefined, after: { imageUrl } } });
     return { slug: updated.slug, imageUrl: updated.imageUrl };
+  }
+
+  async homeOfferPosters() {
+    const setting = await this.prisma.platformSetting.findUnique({ where: { key: HOME_OFFER_POSTER_SETTING_KEY }, select: { value: true } });
+    return readHomeOfferPosters(setting?.value);
+  }
+
+  async addHomeOfferPosters(actorId: string, posters: HomeOfferPoster[]) {
+    const current = await this.homeOfferPosters();
+    if (current.length + posters.length > MAX_HOME_OFFER_POSTERS) throw new BadRequestException(`You can keep up to ${MAX_HOME_OFFER_POSTERS} homepage offer posters`);
+    const next = [...current, ...posters];
+    await this.updateSetting(actorId, HOME_OFFER_POSTER_SETTING_KEY, { posters: next });
+    return next;
+  }
+
+  async updateHomeOfferPoster(actorId: string, id: string, dto: UpdateHomeOfferPosterDto) {
+    const current = await this.homeOfferPosters();
+    const poster = current.find((item) => item.id === id);
+    if (!poster) throw new NotFoundException('Homepage offer poster not found');
+    const startsAt = dto.startsAt === undefined ? poster.startsAt : dto.startsAt;
+    const endsAt = dto.endsAt === undefined ? poster.endsAt : dto.endsAt;
+    if (startsAt && endsAt && new Date(endsAt) <= new Date(startsAt)) throw new BadRequestException('Poster end time must be after its start time');
+    const next = current.map((item) => item.id === id ? { ...item, title: dto.title.trim(), startsAt, endsAt, isActive: dto.isActive } : item);
+    await this.updateSetting(actorId, HOME_OFFER_POSTER_SETTING_KEY, { posters: next });
+    return next;
+  }
+
+  async reorderHomeOfferPosters(actorId: string, dto: ReorderHomeOfferPostersDto) {
+    const current = await this.homeOfferPosters();
+    if (dto.ids.length !== current.length || dto.ids.some((id) => !current.some((poster) => poster.id === id))) throw new BadRequestException('Poster order must include every saved poster exactly once');
+    const byId = new Map(current.map((poster) => [poster.id, poster]));
+    const next = dto.ids.map((id) => byId.get(id)!);
+    await this.updateSetting(actorId, HOME_OFFER_POSTER_SETTING_KEY, { posters: next });
+    return next;
+  }
+
+  async deleteHomeOfferPoster(actorId: string, id: string) {
+    const current = await this.homeOfferPosters();
+    const removed = current.find((poster) => poster.id === id);
+    if (!removed) throw new NotFoundException('Homepage offer poster not found');
+    const next = current.filter((poster) => poster.id !== id);
+    await this.updateSetting(actorId, HOME_OFFER_POSTER_SETTING_KEY, { posters: next });
+    return removed;
   }
 
   async createCategory(actorId: string, dto: AdminNamedRecordDto) {
@@ -530,6 +575,28 @@ export class AdminService {
     const updated = await this.prisma.platformSetting.upsert({ where: { key }, create: { key, value: value as Prisma.InputJsonValue, updatedById: actorId }, update: { value: value as Prisma.InputJsonValue, updatedById: actorId } });
     await this.prisma.auditEvent.create({ data: { actorId, action: 'PLATFORM_SETTING_UPDATED', entityType: 'PlatformSetting', entityId: key, before: current ? { value: current.value } : undefined, after: { value: updated.value } } });
     return updated;
+  }
+
+  async saveMobileHomeProductSections(actorId: string, dto: MobileHomeProductSectionsDto) {
+    const sections = readMobileHomeProductSections(dto);
+    const productIds = [...new Set(MOBILE_HOME_PRODUCT_SECTION_KEYS.flatMap((key) => sections[key].productIds))];
+    if (productIds.length) {
+      const products = await this.prisma.product.findMany({
+        where: { id: { in: productIds }, status: ProductStatus.APPROVED, category: { isActive: true }, offers: { some: { isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } } } },
+        select: { id: true, category: { select: { name: true, slug: true } }, offers: { where: { isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } }, select: { stockOnHand: true, reservedQuantity: true, minimumOrderQuantity: true } } },
+      });
+      const byId = new Map(products.map((product) => [product.id, product]));
+      const categoryPattern: Record<MobileHomeProductSectionKey, RegExp> = { pesticides: /pesticid|insecticid|fungicid/i, equipment: /equipment|tool|implement/i, fertilizers: /fertiliz|manure/i, seeds: /seed/i };
+      for (const key of MOBILE_HOME_PRODUCT_SECTION_KEYS) {
+        for (const id of sections[key].productIds) {
+          const product = byId.get(id);
+          if (!product || !product.offers.some((offer) => offer.stockOnHand - offer.reservedQuantity >= offer.minimumOrderQuantity)) throw new BadRequestException('Homepage sections can only feature approved products with active stock');
+          if (!categoryPattern[key].test(`${product.category.slug} ${product.category.name}`)) throw new BadRequestException(`Choose products from the ${key} category for this homepage section`);
+        }
+      }
+    }
+    const updated = await this.updateSetting(actorId, MOBILE_HOME_PRODUCT_SECTIONS_SETTING_KEY, sections);
+    return readMobileHomeProductSections(updated.value);
   }
 
   promotions(includeInactive = false) {

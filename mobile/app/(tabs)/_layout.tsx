@@ -79,11 +79,11 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { paddingHorizontal: 4, paddingTop: 4, backgroundColor: "#F4F4F4" },
-  bar: { height: 78, flexDirection: "row", alignItems: "stretch", padding: 2, borderWidth: 1, borderColor: "#E6E6E6", borderRadius: 42, backgroundColor: "#FFFFFF", shadowColor: "#000000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.12, shadowRadius: 7, elevation: 5 },
+  safeArea: { paddingHorizontal: 4, paddingTop: 4, backgroundColor: colors.canvas },
+  bar: { height: 64, flexDirection: "row", alignItems: "stretch", padding: 2, borderWidth: 1, borderColor: colors.line, borderRadius: 0, backgroundColor: colors.white, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 7, elevation: 2 },
   tab: { flex: 1, minWidth: 0, position: "relative", alignItems: "center", justifyContent: "center", borderRadius: 27 },
-  activeIndicator: { position: "absolute", bottom: -2, width: "76%", height: 5, borderRadius: 4, backgroundColor: "#16A83D" },
-  divider: { position: "absolute", left: 0, top: 16, bottom: 16, width: 1, backgroundColor: "#D9D9D9" },
+  activeIndicator: { position: "absolute", bottom: -2, width: "76%", height: 5, borderRadius: 4, backgroundColor: colors.green },
+  divider: { position: "absolute", left: 0, top: 16, bottom: 16, width: 1, backgroundColor: colors.line },
   iconBox: { width: 38, height: 38, position: "relative", alignItems: "center", justifyContent: "center" },
   cartBadge: { position: "absolute", top: -5, right: -8, minWidth: 21, height: 21, paddingHorizontal: 5, alignItems: "center", justifyContent: "center", borderRadius: 11, backgroundColor: "#E83437", borderWidth: 1, borderColor: "#FFFFFF" },
   cartBadgeText: { color: "#FFFFFF", fontSize: 12, lineHeight: 15, fontWeight: "900" },

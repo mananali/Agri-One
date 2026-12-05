@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { FulfillmentSource, InventoryMovementType, ProductStatus, VerificationStatus } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { HOME_OFFER_POSTER_SETTING_KEY, readHomeOfferPosters } from '../../common/home-offer-posters';
+import { MOBILE_HOME_PRODUCT_SECTIONS_SETTING_KEY, readMobileHomeProductSections } from '../../common/mobile-home-product-sections';
 import { AdjustStockDto, CatalogQueryDto, CreateSupplierProductDto } from './catalog.dto';
 
 @Injectable()
@@ -15,6 +17,17 @@ export class CatalogService {
   async homeCategoryCards() {
     const cards = await this.prisma.homeCategoryCard.findMany({ select: { slug: true, imageUrl: true } });
     return Object.fromEntries(cards.map(({ slug, imageUrl }) => [slug, imageUrl]));
+  }
+
+  async homeOfferPosters() {
+    const setting = await this.prisma.platformSetting.findUnique({ where: { key: HOME_OFFER_POSTER_SETTING_KEY }, select: { value: true } });
+    const now = Date.now();
+    return readHomeOfferPosters(setting?.value).filter((poster) => poster.isActive && (!poster.startsAt || Date.parse(poster.startsAt) <= now) && (!poster.endsAt || Date.parse(poster.endsAt) >= now)).map(({ id, imageUrl }) => ({ id, imageUrl }));
+  }
+
+  async mobileHomeProductSections() {
+    const setting = await this.prisma.platformSetting.findUnique({ where: { key: MOBILE_HOME_PRODUCT_SECTIONS_SETTING_KEY }, select: { value: true } });
+    return readMobileHomeProductSections(setting?.value);
   }
 
   listPromotions() {
@@ -66,7 +79,7 @@ export class CatalogService {
       include: {
         category: { select: { name: true, slug: true } },
         brand: { select: { name: true, slug: true } },
-        offers: { where: { isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } }, include: { seller: { select: { id: true, name: true } } }, orderBy: { price: 'asc' } },
+        offers: { where: { isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } }, include: { seller: { select: { id: true, name: true } }, serviceAreas: { select: { pinCode: true } } }, orderBy: { price: 'asc' } },
       },
     });
     const byId = new Map(records.map((record) => [record.id, record]));

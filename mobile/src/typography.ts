@@ -14,8 +14,8 @@ export const typography = {
     },
   },
   colors: {
-    primary: "#1F2937",
-    secondary: "#6B7280",
+    primary: "#173B28",
+    secondary: "#66756C",
   },
   variants: {
     brand: { fontSize: 32, fontWeight: "800", lineHeight: 38, letterSpacing: -0.35 },

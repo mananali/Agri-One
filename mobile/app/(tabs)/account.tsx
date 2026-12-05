@@ -3,7 +3,8 @@ import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
-import { apiRequest, money, type CertificateApplication, type ComplianceDocument, type DeliveryAddress, type Order, type Wallet } from "../../src/api";
+import { SymbolView } from "expo-symbols";
+import { apiRequest, money, type CertificateApplication, type ComplianceDocument, type DeliveryAddress, type Order, type RetailerShopDetails, type Wallet } from "../../src/api";
 import { useAppStore } from "../../src/store";
 import { colors } from "../../src/theme";
 
@@ -18,25 +19,28 @@ function MenuSection({ title, rows }: { title: string; rows: RowProps[] }) {
 }
 
 export default function AccountScreen() {
-  const { token, user, organization, signOut, loadingSession } = useAppStore();
+  const { token, user, organization, notifications, markNotificationRead, signOut, loadingSession } = useAppStore();
   const [orders, setOrders] = useState<Order[]>([]);
   const [documents, setDocuments] = useState<ComplianceDocument[]>([]);
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [addresses, setAddresses] = useState<DeliveryAddress[]>([]);
+  const [shopDetails, setShopDetails] = useState<RetailerShopDetails | null>(null);
   const [applications, setApplications] = useState<CertificateApplication[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [showNotifications, setShowNotifications] = useState(false);
 
   const loadAccount = useCallback(async () => {
-    if (!token) { setOrders([]); setDocuments([]); setWallet(null); setAddresses([]); setApplications([]); setLoadError(""); return; }
+    if (!token) { setOrders([]); setDocuments([]); setWallet(null); setAddresses([]); setApplications([]); setShopDetails(null); setLoadError(""); return; }
     setLoading(true); setLoadError("");
     try {
-      const [orderResult, documentResult, walletResult, addressResult, applicationResult] = await Promise.allSettled([
+      const [orderResult, documentResult, walletResult, addressResult, applicationResult, shopResult] = await Promise.allSettled([
         apiRequest<Order[]>("/orders", token),
         apiRequest<ComplianceDocument[]>("/auth/me/documents", token),
         apiRequest<Wallet>("/auth/me/wallet", token),
         user?.role === "RETAILER" ? apiRequest<DeliveryAddress[]>("/orders/addresses", token) : Promise.resolve([] as DeliveryAddress[]),
         apiRequest<CertificateApplication[]>("/auth/me/certificate-applications", token),
+        user?.role === "RETAILER" ? apiRequest<RetailerShopDetails>("/auth/me/shop-details", token) : Promise.resolve(null),
       ]);
       if (orderResult.status === "fulfilled") {
         const result = orderResult.value as unknown as Array<Order & { fulfillmentNumber?: string; customerOrder?: { orderNumber: string } }>;
@@ -46,12 +50,15 @@ export default function AccountScreen() {
       if (walletResult.status === "fulfilled") setWallet(walletResult.value);
       if (addressResult.status === "fulfilled") setAddresses(addressResult.value);
       if (applicationResult.status === "fulfilled") setApplications(applicationResult.value);
+      if (shopResult.status === "fulfilled") setShopDetails(shopResult.value);
     } finally { setLoading(false); }
   }, [token, user?.role]);
 
   useFocusEffect(useCallback(() => { void loadAccount(); }, [loadAccount]));
   const activeOrders = useMemo(() => orders.filter(order => !["DELIVERED", "CANCELLED", "REJECTED"].includes(order.status)), [orders]);
   const initials = user?.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join("") || "AG";
+  const profileLocation = [shopDetails?.area || shopDetails?.city, shopDetails?.district, shopDetails?.state].filter(Boolean).join(", ") || "Add your shop location";
+  const unreadCount = notifications.filter(item => !item.readAt).length;
   const documentStatus = (matches: RegExp) => {
     const matchingDocuments = documents.filter(item => matches.test(item.documentType.toLowerCase()));
     if (!matchingDocuments.length) return loadError ? "Retry" : "Not submitted";
@@ -93,22 +100,21 @@ export default function AccountScreen() {
   if (loadingSession) return <SafeAreaView style={styles.safe}><ActivityIndicator color={colors.green} /></SafeAreaView>;
   return <SafeAreaView style={styles.safe} edges={["top"]}>
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={loading} onRefresh={loadAccount} tintColor={colors.green} />}>
-      <View style={styles.topBar}><Text style={styles.pageTitle}>Profile</Text><View style={styles.topActions}><Pressable accessibilityRole="button" accessibilityLabel="View orders" onPress={() => router.push("/(tabs)/orders")} style={styles.topButton}><Text style={styles.topIcon}>♧</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="App settings" onPress={() => router.push("/account-settings")} style={styles.topButton}><Text style={styles.topIcon}>⚙</Text></Pressable></View></View>
+      <View style={styles.topBar}><Text style={styles.pageTitle}>Account</Text><View style={styles.topActions}><Pressable accessibilityRole="button" accessibilityLabel={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} onPress={() => setShowNotifications(value => !value)} style={styles.topButton}><SymbolView name={{ ios: "bell.fill", android: "notifications", web: "notifications" }} size={23} tintColor="#171717" />{unreadCount > 0 && <View style={styles.notificationDot} />}</Pressable><Pressable accessibilityRole="button" accessibilityLabel="App settings" onPress={() => router.push("/account-settings")} style={styles.topButton}><SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={24} tintColor="#171717" /></Pressable></View></View>
+      {showNotifications && <View style={styles.notificationPanel}>{notifications.filter(item => !item.readAt).slice(0, 4).map(item => <Pressable key={item.id} onPress={() => void markNotificationRead(item.notification.id)} style={styles.notificationItem}><Text style={styles.notificationTitle}>{item.notification.title}</Text><Text style={styles.notificationBody}>{item.notification.body}</Text></Pressable>)}{!unreadCount && <Text style={styles.notificationEmpty}>You’re all caught up.</Text>}</View>}
       <View style={styles.profileCard}>
         <View style={styles.profileIdentityRow}>
           <View style={styles.avatarOuter}><View style={styles.avatar}><Text style={styles.avatarText}>{initials}</Text></View><View style={styles.avatarRing} /></View>
           <View style={styles.profileInfo}>
             <Text numberOfLines={1} style={styles.profileName}>{user?.name ?? "Retailer name"}</Text>
             <Text numberOfLines={1} style={styles.businessName}>{organization?.name ?? "Shop name not added"}</Text>
-            <Text numberOfLines={1} style={styles.profileMeta}>{user?.phone ?? "Mobile number not added"}</Text>
-            {!!user && <View style={[styles.verificationBadge, organization?.verificationStatus === "APPROVED" ? styles.verifiedBadge : styles.pendingBadge]}><Text style={[styles.verificationText, organization?.verificationStatus === "APPROVED" ? styles.verifiedText : styles.pendingText]}>{organization?.verificationStatus === "APPROVED" ? "✓  Verified" : `•  ${organization?.verificationStatus?.replaceAll("_", " ") ?? "Not submitted"}`}</Text></View>}
+            <Text numberOfLines={1} style={styles.profileMeta}>⌖  {profileLocation}</Text>
           </View>
         </View>
-        <Pressable accessibilityRole="button" onPress={() => router.push(token ? "/shop-details" : "/login")} style={({ pressed }) => [styles.editProfileButton, pressed && styles.pressed]}>
-          <Text style={styles.editGlyph}>✎</Text><Text style={styles.editProfileText}>Edit profile</Text><Text style={styles.editArrow}>›</Text>
-        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" onPress={() => router.push(token ? "/account-details" : "/login")} style={({ pressed }) => [styles.editProfileButton, pressed && styles.pressed]}><SymbolView name={{ ios: "pencil", android: "edit", web: "edit" }} size={22} tintColor={colors.green} /></Pressable>
+        <View style={styles.profileBadges}><View style={[styles.verificationBadge, organization?.verificationStatus === "APPROVED" ? styles.verifiedBadge : styles.pendingBadge]}><Text style={[styles.verificationText, organization?.verificationStatus === "APPROVED" ? styles.verifiedText : styles.pendingText]}>{organization?.verificationStatus === "APPROVED" ? "✓  KYC Verified" : `•  ${organization?.verificationStatus?.replaceAll("_", " ") ?? "Verification pending"}`}</Text></View><View style={styles.partnerBadge}><Text style={styles.partnerText}>★  Agri-One Partner</Text></View></View>
       </View>
-      <Pressable onPress={() => router.push("/(tabs)/business")} style={({ pressed }) => [styles.businessBanner, pressed && styles.pressed]}><View style={styles.bannerIcon}><Text style={styles.bannerIconText}>A</Text></View><View style={styles.bannerCopy}><Text style={styles.bannerTitle}>{token ? "Your Agri-One business" : "Join Agri-One"}</Text><Text style={styles.bannerSubtitle}>{token ? "Manage your store and orders" : "Create a retailer or supplier account"}</Text></View><Text style={styles.bannerArrow}>›</Text></Pressable>
+      <Pressable onPress={() => router.push("/(tabs)/business")} style={({ pressed }) => [styles.businessBanner, pressed && styles.pressed]}><View style={styles.bannerIcon}><SymbolView name={{ ios: "person.2.fill", android: "group", web: "group" }} size={27} tintColor="#FFFFFF" /></View><View style={styles.bannerCopy}><Text style={styles.bannerTitle}>Refer a retailer, earn 100 coins</Text><Text style={styles.bannerSubtitle}>Invite other retailers to Agri-One</Text></View><SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} size={22} tintColor="#FFFFFF" /></Pressable>
       <MenuSection title="Shop & Orders" rows={rows[0]} />
       <MenuSection title="Compliance & Documents" rows={rows[1]} />
       <MenuSection title="App & Support" rows={rows[2]} />
@@ -119,46 +125,54 @@ export default function AccountScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#F7F8F7" },
+  safe: { flex: 1, backgroundColor: colors.canvas },
   content: { paddingHorizontal: 16, paddingBottom: 22 },
-  topBar: { minHeight: 60, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  pageTitle: { color: "#171B19", fontSize: 25, fontWeight: "900", letterSpacing: -.5 },
+  topBar: { minHeight: 76, marginHorizontal: -16, marginBottom: 12, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.white },
+  pageTitle: { color: "#111111", fontSize: 30, fontWeight: "900", letterSpacing: -.7 },
   topActions: { flexDirection: "row", gap: 10 },
-  topButton: { width: 42, height: 42, borderRadius: 22, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#E7EAE8", backgroundColor: colors.white },
-  topIcon: { color: "#252B27", fontSize: 20 },
-  profileCard: { marginTop: 12, padding: 15, borderWidth: 1, borderColor: "#E8EAE8", borderRadius: 17, backgroundColor: colors.white },
+  topButton: { width: 48, height: 48, borderRadius: 25, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#DCEBDD", backgroundColor: colors.white },
+  topIcon: { color: "#171717", fontSize: 24 },
+  bellIcon: { color: "#171717", fontSize: 23 },
+  notificationDot: { position: "absolute", top: 10, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: "#D72B48" },
+  notificationPanel: { marginBottom: 12, paddingHorizontal: 15, borderRadius: 14, backgroundColor: colors.white },
+  notificationItem: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#DCEBDD" },
+  notificationTitle: { color: "#202020", fontSize: 13, fontWeight: "800" },
+  notificationBody: { marginTop: 3, color: "#777777", fontSize: 11 },
+  notificationEmpty: { paddingVertical: 14, color: "#777777", fontSize: 12 },
+  profileCard: { position: "relative", marginTop: 0, padding: 19, paddingTop: 22, paddingBottom: 20, borderWidth: 1, borderColor: colors.line, borderRadius: 20, backgroundColor: colors.white, shadowColor: colors.shadow, shadowOpacity: 0.035, shadowRadius: 7, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   profileIdentityRow: { flexDirection: "row", alignItems: "center" },
   pressed: { opacity: .82 },
-  avatarOuter: { width: 66, height: 66, alignItems: "center", justifyContent: "center" },
-  avatar: { width: 58, height: 58, borderRadius: 30, alignItems: "center", justifyContent: "center", backgroundColor: colors.greenDark },
-  avatarText: { color: colors.white, fontSize: 20, fontWeight: "900" },
-  avatarRing: { position: "absolute", width: 65, height: 65, borderWidth: 2, borderColor: "#D4B447", borderRadius: 34 },
-  profileInfo: { flex: 1, paddingLeft: 12, minWidth: 0 },
-  profileName: { color: "#1C201D", fontSize: 16, fontWeight: "900" },
-  businessName: { marginTop: 4, color: "#2E342F", fontSize: 12, fontWeight: "700" },
-  profileMeta: { marginTop: 4, color: "#68746C", fontSize: 11 },
-  editProfileButton: { minHeight: 42, marginTop: 14, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 11, backgroundColor: "#E8F4E9" },
-  editGlyph: { color: colors.green, fontSize: 17, fontWeight: "900" },
-  editProfileText: { marginLeft: 7, color: colors.green, fontSize: 12, fontWeight: "900" },
-  editArrow: { marginLeft: 5, color: colors.green, fontSize: 20, lineHeight: 22 },
-  verificationBadge: { alignSelf: "flex-start", marginTop: 7, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 15, borderWidth: 1 },
+  avatarOuter: { width: 82, height: 82, alignItems: "center", justifyContent: "center" },
+  avatar: { width: 72, height: 72, borderRadius: 38, alignItems: "center", justifyContent: "center", backgroundColor: colors.greenDark },
+  avatarText: { color: colors.white, fontSize: 27, fontWeight: "900" },
+  avatarRing: { position: "absolute", width: 82, height: 82, borderWidth: 3, borderColor: "#D4A900", borderRadius: 43 },
+  profileInfo: { flex: 1, paddingLeft: 14, paddingRight: 35, minWidth: 0 },
+  profileName: { color: "#171717", fontSize: 23, fontWeight: "900", letterSpacing: -.3 },
+  businessName: { marginTop: 4, color: "#242424", fontSize: 16, fontWeight: "600" },
+  profileMeta: { marginTop: 6, color: "#777777", fontSize: 13 },
+  editProfileButton: { position: "absolute", top: 21, right: 20, width: 48, height: 48, alignItems: "center", justifyContent: "center", borderRadius: 25, borderWidth: 1, borderColor: "#DCEBDD", backgroundColor: colors.white },
+  editGlyph: { color: colors.green, fontSize: 23, fontWeight: "700" },
+  profileBadges: { marginTop: 20, flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  verificationBadge: { alignSelf: "flex-start", paddingHorizontal: 11, paddingVertical: 7, borderRadius: 18, borderWidth: 1 },
   verifiedBadge: { borderColor: "#B8E2CE", backgroundColor: "#ECF9F2" },
   pendingBadge: { borderColor: "#EAD9A7", backgroundColor: "#FFF9E9" },
-  verificationText: { fontSize: 8, fontWeight: "900", textTransform: "capitalize" },
+  verificationText: { fontSize: 11, fontWeight: "900", textTransform: "capitalize" },
   verifiedText: { color: "#148157" },
   pendingText: { color: "#92742A" },
-  businessBanner: { minHeight: 86, marginTop: 15, paddingHorizontal: 15, paddingVertical: 13, flexDirection: "row", alignItems: "center", borderRadius: 15, backgroundColor: "#00633E" },
-  bannerIcon: { width: 47, height: 47, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: "#137751" },
-  bannerIconText: { color: "#E6D46A", fontSize: 23, fontWeight: "900" },
-  bannerCopy: { flex: 1, marginLeft: 12 },
-  bannerTitle: { color: colors.white, fontSize: 14, fontWeight: "900" },
-  bannerSubtitle: { marginTop: 4, color: "#C8E2D4", fontSize: 10 },
+  partnerBadge: { alignSelf: "flex-start", paddingHorizontal: 11, paddingVertical: 7, borderWidth: 1, borderColor: "#E9D48C", borderRadius: 18, backgroundColor: "#FFF9E8" },
+  partnerText: { color: "#9A7712", fontSize: 11, fontWeight: "900" },
+  businessBanner: { minHeight: 76, marginTop: 16, paddingHorizontal: 16, paddingVertical: 13, flexDirection: "row", alignItems: "center", borderRadius: 17, backgroundColor: "#00623E" },
+  bannerIcon: { width: 48, height: 48, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: "#137751" },
+  bannerIconText: { color: colors.white, fontSize: 24, fontWeight: "900" },
+  bannerCopy: { flex: 1, marginLeft: 13 },
+  bannerTitle: { color: colors.white, fontSize: 16, fontWeight: "900" },
+  bannerSubtitle: { marginTop: 4, color: "#C8E2D4", fontSize: 12 },
   bannerArrow: { color: colors.white, fontSize: 28 },
   section: { marginTop: 22 },
   sectionTitle: { marginBottom: 10, color: "#1E221F", fontSize: 17, fontWeight: "900", letterSpacing: -.2 },
   menuCard: { overflow: "hidden", borderWidth: 1, borderColor: "#E6E8E6", borderRadius: 16, backgroundColor: colors.white },
   row: { minHeight: 57, paddingHorizontal: 15, flexDirection: "row", alignItems: "center" },
-  rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#E3E6E4" },
+  rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#DCEBDD" },
   rowIcon: { width: 28, color: "#1D2620", fontSize: 19, textAlign: "left" },
   rowTitle: { flex: 1, marginLeft: 8, color: "#202521", fontSize: 13, fontWeight: "600" },
   rowValue: { maxWidth: "36%", color: "#79827C", fontSize: 10, fontWeight: "700", textAlign: "right", textTransform: "capitalize" },
