@@ -8,12 +8,14 @@ import { router } from "expo-router";
 import { useAppStore } from "../src/store";
 import { colors } from "../src/theme";
 
+const TEST_RETAILER_PHONE = (process.env.EXPO_PUBLIC_TEST_RETAILER_PHONE ?? "").replace(/\D/g, "").slice(0, 10);
+
 export function TestRetailerLogin() {
   const { signInWithTestPhone } = useAppStore();
   const { width: screenWidth } = useWindowDimensions();
   const cardWidth = Math.min(Math.max(screenWidth - 36, 0), 600);
   const brandWidth = Math.min(Math.max(screenWidth - 56, 0), 660);
-  const [phoneNumber, setPhoneNumber] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState(TEST_RETAILER_PHONE);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 

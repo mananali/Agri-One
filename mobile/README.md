@@ -14,7 +14,7 @@ Expo app for product discovery, retailer purchasing, supplier order handling, an
 
 3. Open the project in an Android emulator, iOS simulator, or Expo Go.
 
-In Expo development mode, opening the app without a saved session routes to the retailer test login. Enter the configured 10-digit `TEST_RETAILER_PHONE` (local example: `9876543210`). The API must have `ENABLE_TEST_RETAILER_LOGIN=true`; this endpoint is disabled whenever `NODE_ENV=production` and should remain off in deployed environments. Production app builds use the regular email-and-password login.
+In Expo development mode, opening the app without a saved session routes to the retailer test login. The 10-digit `TEST_RETAILER_PHONE` from `backend/.env` is prefilled from `EXPO_PUBLIC_TEST_RETAILER_PHONE` in `mobile/.env.local`. The API must have `ENABLE_TEST_RETAILER_LOGIN=true`; this endpoint is disabled whenever `NODE_ENV=production` and should remain off in deployed environments. Production app builds use the regular email-and-password login.
 
 In development, the app discovers the current host serving Expo and uses its port `3001` for the API, so a laptop's changing LAN address does not stay hardcoded in the app. The Android emulator falls back to `10.0.2.2`; other local runs fall back to `localhost`. Set `EXPO_PUBLIC_API_URL` when the API is on a different server or Expo is running through a public tunnel that cannot share the API port. Keep a physical phone and local API server on a network that can reach each other. Production builds should use an HTTPS API URL.
 
