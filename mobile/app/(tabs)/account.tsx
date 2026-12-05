@@ -1,6 +1,6 @@
 import { AgriText as Text } from "../../components/AgriText";
 import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { SymbolView } from "expo-symbols";
@@ -29,6 +29,9 @@ export default function AccountScreen() {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
 
   const loadAccount = useCallback(async () => {
     if (!token) { setOrders([]); setDocuments([]); setWallet(null); setAddresses([]); setApplications([]); setShopDetails(null); setLoadError(""); return; }
@@ -92,10 +95,20 @@ export default function AccountScreen() {
     ],
   ];
 
-  const signOutConfirm = () => Alert.alert("Sign out of Agri-One?", "You can sign in again any time.", [
-    { text: "Cancel", style: "cancel" },
-    { text: "Sign out", style: "destructive", onPress: () => { void signOut(); } },
-  ]);
+  const signOutConfirm = () => { setSignOutError(""); setShowSignOutConfirm(true); };
+  const confirmSignOut = async () => {
+    setSigningOut(true);
+    setSignOutError("");
+    try {
+      await signOut();
+      setShowSignOutConfirm(false);
+      router.replace("/login");
+    } catch (cause) {
+      setSignOutError(cause instanceof Error ? cause.message : "Could not sign out. Please try again.");
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   if (loadingSession) return <SafeAreaView style={styles.safe}><ActivityIndicator color={colors.green} /></SafeAreaView>;
   return <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -121,6 +134,24 @@ export default function AccountScreen() {
       {token && <Pressable onPress={signOutConfirm} style={styles.signOut}><Text style={styles.signOutText}>Sign out</Text></Pressable>}
       <Text style={styles.footer}>Agri-One · Smart Farming Solutions</Text>
     </ScrollView>
+    <Modal visible={showSignOutConfirm} transparent animationType="fade" onRequestClose={() => { if (!signingOut) setShowSignOutConfirm(false); }}>
+      <View style={styles.signOutOverlay}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close sign out confirmation" disabled={signingOut} onPress={() => setShowSignOutConfirm(false)} style={StyleSheet.absoluteFill} />
+        <View accessibilityViewIsModal style={styles.signOutDialog}>
+          <Text style={styles.signOutTitle}>Sign out of Agri-One?</Text>
+          <Text style={styles.signOutDescription}>You can sign in again any time.</Text>
+          {!!signOutError && <Text accessibilityRole="alert" style={styles.signOutError}>{signOutError}</Text>}
+          <View style={styles.signOutActions}>
+            <Pressable accessibilityRole="button" disabled={signingOut} onPress={() => setShowSignOutConfirm(false)} style={({ pressed }) => [styles.signOutCancel, pressed && styles.pressed, signingOut && styles.disabled]}>
+              <Text style={styles.signOutCancelText}>Cancel</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={signingOut} onPress={() => void confirmSignOut()} style={({ pressed }) => [styles.signOutConfirmButton, pressed && styles.pressed, signingOut && styles.disabled]}>
+              {signingOut ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.signOutConfirmText}>Sign out</Text>}
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
   </SafeAreaView>;
 }
 
@@ -180,5 +211,16 @@ const styles = StyleSheet.create({
   chevron: { marginLeft: 9, color: "#9AA19C", fontSize: 23, lineHeight: 26 },
   signOut: { minHeight: 48, marginTop: 18, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#F0D7D2", borderRadius: 12, backgroundColor: "#FFF9F8" },
   signOutText: { color: "#B4493A", fontSize: 12, fontWeight: "800" },
+  signOutOverlay: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: "#00000066" },
+  signOutDialog: { width: "100%", maxWidth: 360, padding: 22, borderRadius: 18, backgroundColor: colors.white, shadowColor: "#000000", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.18, shadowRadius: 18, elevation: 8 },
+  signOutTitle: { color: colors.text, fontSize: 19, fontWeight: "800" },
+  signOutDescription: { marginTop: 8, color: colors.muted, fontSize: 14, lineHeight: 21 },
+  signOutError: { marginTop: 12, color: "#B42318", fontSize: 13, lineHeight: 19 },
+  signOutActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 22 },
+  signOutCancel: { minWidth: 94, minHeight: 44, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.line, borderRadius: 11, backgroundColor: colors.white },
+  signOutCancelText: { color: colors.text, fontSize: 14, fontWeight: "700" },
+  signOutConfirmButton: { minWidth: 106, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 11, backgroundColor: colors.green },
+  signOutConfirmText: { color: colors.white, fontSize: 14, fontWeight: "800" },
+  disabled: { opacity: 0.6 },
   footer: { paddingVertical: 18, color: "#9AA29D", fontSize: 9, fontWeight: "700", textAlign: "center" },
 });
