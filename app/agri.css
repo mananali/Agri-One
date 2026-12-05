@@ -475,3 +475,60 @@
   .admin-console-orders .admin-toolbar>span{align-self:center;padding:7px 9px;font-size:11px}
   .admin-console-orders .admin-table-scroll table{min-width:1120px}
 }
+
+/* Retailer management: deep green business verification and account workspace */
+.admin-console-retailers .admin-main{background:linear-gradient(180deg,#edf4ef 0%,#f4f7f5 340px)}
+.admin-console-retailers .admin-topbar{border-color:#0c6334;background:linear-gradient(105deg,#064d2a 0%,#087443 58%,#12834a 100%);color:#fff;box-shadow:0 5px 18px #064d2a22}
+.admin-console-retailers .admin-topbar>div:first-child span{color:#c4e4ce}
+.admin-console-retailers .admin-topbar>div:last-child{color:#e3f2e7}
+.admin-console-retailers .admin-live-dot{background:#b5f1c3;box-shadow:0 0 0 4px #ffffff24}
+.admin-console-retailers .admin-topbar button{border-color:#ffffff46;background:#ffffff13;color:#fff}
+.admin-console-retailers .admin-topbar button:hover{border-color:#ffffff8a;background:#ffffff25}
+.admin-console-retailers .admin-page-heading{margin-bottom:25px}
+.admin-console-retailers .admin-eyebrow{display:inline-flex;align-items:center;min-height:26px;padding:0 11px;border-radius:20px;background:#dcefe2;color:#075b30;letter-spacing:1.1px}
+.admin-console-retailers .admin-page-heading h1{margin-top:9px;color:#123b28;font-size:36px;letter-spacing:-.85px}
+.admin-console-retailers .admin-page-heading p{color:#61786a;font-size:15px}
+.admin-console-retailers .admin-panel{position:relative;overflow:hidden;margin-bottom:17px;padding:21px;border:1px solid #d9e7dc;border-top:4px solid #087443;border-radius:16px;background:#fff;box-shadow:0 9px 27px #143d2410}
+.admin-console-retailers .admin-page>.admin-panel:nth-of-type(2){border-top-color:#075c66}
+.admin-console-retailers .admin-panel-title{align-items:flex-start;margin-bottom:16px}
+.admin-console-retailers .admin-panel-title h2{color:#123e2a;font-size:20px;font-weight:800;letter-spacing:-.25px}
+.admin-console-retailers .admin-panel-title p{color:#6c8072;font-size:12px}
+.admin-console-retailers .admin-toolbar{align-items:center;gap:12px;margin-bottom:14px}
+.admin-console-retailers .admin-toolbar label{height:46px;flex:1;gap:10px;padding:0 13px;border-color:#cedfd2;border-radius:11px;background:#f8fbf8;color:#50735b;box-shadow:inset 0 1px 2px #0e422004}
+.admin-console-retailers .admin-toolbar label:focus-within{border-color:#16834a;box-shadow:0 0 0 4px #16834a18}
+.admin-console-retailers .admin-toolbar input{font-size:13px}
+.admin-console-retailers .admin-toolbar>span{flex:none;padding:8px 13px;border:1px solid #cfe5d5;border-radius:22px;background:#e9f5ec;color:#0f6535;font-size:12px;font-weight:800}
+.admin-console-retailers .admin-table-scroll{overflow:auto;border:1px solid #dfe9e1;border-radius:12px;background:#fff}
+.admin-console-retailers .admin-table-scroll table{min-width:900px}
+.admin-console-retailers .admin-table-scroll th{height:43px;padding:0 12px;border-bottom:1px solid #0d6338;background:linear-gradient(100deg,#0b5731,#117240);color:#f2fbf4;font-size:10px;font-weight:800;letter-spacing:.8px}
+.admin-console-retailers .admin-table-scroll td{height:62px;padding:12px;border-top:1px solid #e8f0e9;color:#3e5546;font-size:12px;vertical-align:middle}
+.admin-console-retailers .admin-table-scroll tbody tr:nth-child(even){background:#f7fbf8}
+.admin-console-retailers .admin-table-scroll tbody tr:hover{background:#edf7f0}
+.admin-console-retailers .admin-table-scroll td:first-child b{color:#104b2d;font-size:13px;font-weight:800}
+.admin-console-retailers .admin-table-sub{display:block;margin-top:5px;color:#687e6e;font-size:11px;line-height:1.4}
+.admin-console-retailers .admin-status{min-width:76px;display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;border:1px solid transparent;border-radius:22px;font-size:10px;font-weight:850;letter-spacing:.4px;text-transform:uppercase}
+.admin-console-retailers .status-approved,.admin-console-retailers .status-active{border-color:#a9dabc;background:#dff3e5;color:#075d2f}
+.admin-console-retailers .status-pending{border-color:#e9cd8e;background:#fff2d2;color:#855700}
+.admin-console-retailers .status-needs-correction{border-color:#c9d9ed;background:#e8f0fa;color:#285888}
+.admin-console-retailers .status-rejected,.admin-console-retailers .status-disabled{border-color:#e9b9b8;background:#fde9e8;color:#9b2828}
+.admin-console-retailers .admin-approve,.admin-console-retailers .admin-secondary,.admin-console-retailers .admin-danger{min-height:36px;padding:0 12px;border-radius:9px;font-size:11px;font-weight:800}
+.admin-console-retailers .admin-approve{border-color:#a9dabc;background:#e6f5ea;color:#075e32}
+.admin-console-retailers .admin-approve:hover{border-color:#58ac72;background:#d8efdf}
+.admin-console-retailers .admin-secondary{border-color:#c6d9e7;background:#edf4f8;color:#194c67}
+.admin-console-retailers .admin-secondary:hover{border-color:#81aec1;background:#e3f0f5;color:#103c54}
+.admin-console-retailers .admin-danger{border-color:#e8b9b9;background:#fff1f0;color:#9b2929}
+.admin-console-retailers .admin-danger:hover{border-color:#d98686;background:#fce4e3}
+.admin-console-retailers .admin-table-scroll td:last-child{min-width:250px}
+.admin-console-retailers .admin-actions{gap:7px}
+.admin-console-retailers .admin-page>.admin-footer-note{margin-top:20px;color:#496c55;font-size:12px}
+@media(max-width:700px){
+  .admin-console-retailers .admin-topbar{height:52px}
+  .admin-console-retailers .admin-page-heading{margin-bottom:17px}
+  .admin-console-retailers .admin-page-heading h1{font-size:29px}
+  .admin-console-retailers .admin-panel{margin-bottom:13px;padding:14px;border-radius:13px}
+  .admin-console-retailers .admin-toolbar{align-items:stretch;gap:8px}
+  .admin-console-retailers .admin-toolbar label{min-width:0;height:42px}
+  .admin-console-retailers .admin-toolbar>span{align-self:center;padding:7px 9px;font-size:10px}
+  .admin-console-retailers .admin-table-scroll table{min-width:900px}
+  .admin-console-retailers .admin-actions{flex-wrap:wrap}
+}
