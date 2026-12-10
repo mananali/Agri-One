@@ -1,47 +1,13 @@
 import Link from "next/link";
 import { AuthForm } from "@/components/AuthForm";
-import { BrandMark } from "@/components/BrandMark";
 import { PublicHeader } from "@/components/PublicSite";
 
-const features = [
-  ["✦", "Curated agriculture products"],
-  ["↗", "Trusted supplier network"],
-  ["▣", "Clear business ordering"],
-  ["✓", "Support for local retailers"],
-];
-
-function LoginHeader() {
-  const links = [["About", "/about"], ["Categories", "/categories"], ["Brands", "/brands"], ["Services", "/services"], ["For retailers", "/retailers"]];
-  return <header className="site-header login-header">
-    <Link className="brand" href="/"><span className="brand-mark"><BrandMark className="brand-mark-icon"/></span><span>AGRI-ONE<small>AGRICULTURE BUSINESS PLATFORM</small></span></Link>
-    <nav aria-label="Main navigation">{links.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}</nav>
-    <div className="header-actions"><Link className="login-link" href="/login">Sign in</Link><Link className="button button-green button-small" href="/register">Join Agri-One <span>↗</span></Link></div>
-  </header>;
-}
-
-function AgricultureArtwork() {
-  return <div className="login-artwork" role="img" aria-label="Green agricultural fields with young crops under a warm sunrise">
-    <div className="artwork-sun"/><div className="artwork-hills artwork-hill-back"/><div className="artwork-hills artwork-hill-front"/>
-    <div className="artwork-field-lines"><i/><i/><i/><i/><i/><i/><i/></div>
-    <div className="artwork-crop crop-one">♧</div><div className="artwork-crop crop-two">♧</div><div className="artwork-crop crop-three">♧</div>
-    <div className="artwork-caption"><span>✦</span><div><small>GROWING TOGETHER</small><strong>Rooted in better farming</strong></div><b>AGRI-ONE</b></div>
-  </div>;
-}
-
 function LoginPage() {
-  return <><LoginHeader/><main className="login-page">
-    <section className="login-story">
-      <div className="eyebrow"><span/> AGRI-ONE / LOGIN</div>
-      <h1>Welcome Back to<br/><em>AGRI-ONE</em></h1>
-      <h2>Smart Agriculture. Smarter Business.</h2>
-      <p>Sign in to discover dependable products, connect with trusted suppliers, and keep your agriculture business moving.</p>
-      <div className="login-features">{features.map(([icon, label]) => <div key={label}><span>{icon}</span>{label}</div>)}</div>
-      <AgricultureArtwork/>
-    </section>
+  return <main className="login-page">
     <section className="login-form-side" aria-label="Account sign in">
-      <aside className="contact-card login-card"><div className="eyebrow">SECURE BUSINESS ACCESS</div><h2>Sign in to your account</h2><AuthForm mode="login"/><p className="auth-switch">New to Agri-One? <Link href="/register">Create an account</Link></p></aside>
+      <aside className="contact-card login-card"><div className="eyebrow">SECURE BUSINESS ACCESS</div><h1>Sign in to your account</h1><AuthForm mode="login"/><p className="auth-switch">New to Agri-One? <Link href="/register">Create an account</Link></p></aside>
     </section>
-  </main></>;
+  </main>;
 }
 
 function RegisterPage() {

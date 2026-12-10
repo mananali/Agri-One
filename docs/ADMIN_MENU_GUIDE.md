@@ -48,8 +48,8 @@ Scoped administrators may see fewer entries depending on their permissions. Supe
 - **All user accounts** (Staff & Access) — Find user accounts, review account details, and manage account access.
 - **Support tickets** (Retailers) — Review and update customer support tickets.
 - **Categories & brands** (Settings) — Add, edit, activate, or deactivate product categories and brands.
-- **Homepage card images** (Settings) — Upload and publish category-card images for the website home page.
-- **Mobile App Home** (Settings) — Configure the mobile home page's top-selling products and product sections.
+- **Homepage card images** (Settings) — Upload and publish the four homepage category images shared by the website and app.
+- **Website & App Home** (Settings) — Configure top-selling products and featured product sections shared by the website and app.
 
 ## Note about Promotions
 

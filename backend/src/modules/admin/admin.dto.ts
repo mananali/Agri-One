@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsPhoneNumber, IsString, Length, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 
 export class ReviewOrganizationDto {
   @IsIn(['APPROVED', 'REJECTED', 'NEEDS_CORRECTION']) status!: 'APPROVED' | 'REJECTED' | 'NEEDS_CORRECTION';
@@ -27,6 +27,19 @@ export class AdminOrganizationsQueryDto {
   @IsOptional() @Type(() => Number) page = 1;
 }
 
+export class AdminProductVariantDto {
+  @IsOptional() @IsString() @MaxLength(100) id?: string;
+  @IsOptional() @IsString() @MaxLength(500) imageUrl?: string | null;
+  @IsString() @MaxLength(80) packSize!: string;
+  @IsString() @MaxLength(30) unit!: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) piecesPerCase?: number | null;
+  @IsString() @MaxLength(80) sellerSku!: string;
+  @Type(() => Number) @IsNumber() @Min(0) price!: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) mrp?: number;
+  @Type(() => Number) @IsInt() @Min(1) minimumOrderQuantity = 1;
+  @Type(() => Number) @IsInt() @Min(0) stockOnHand = 0;
+}
+
 export class AdminProductDto {
   @IsString() @MaxLength(160) name!: string;
   @IsString() @MaxLength(100) categoryId!: string;
@@ -36,17 +49,18 @@ export class AdminProductDto {
   @IsString() @MaxLength(30) unit!: string;
   @IsOptional() @IsString() @MaxLength(20) hsnCode?: string;
   @IsOptional() @IsString() @MaxLength(500) imageUrl?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @MaxLength(500, { each: true }) images?: string[];
   @Type(() => Number) @IsNumber() @Min(0) price!: number;
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0) mrp?: number;
   @Type(() => Number) @IsNumber() @Min(0) @Max(100) taxRate = 0;
   @IsOptional() @IsBoolean() taxInclusivePrice?: boolean;
   @IsString() @MaxLength(80) sellerSku!: string;
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @IsString({ each: true }) @Matches(/^\d{6}$/, { each: true }) servicePinCodes!: string[];
   @Type(() => Number) @IsInt() @Min(1) minimumOrderQuantity = 1;
   @Type(() => Number) @IsInt() @Min(0) stockOnHand = 0;
   @IsOptional() @IsString() @MaxLength(100) batchNumber?: string;
   @IsOptional() @IsDateString() expiresAt?: string;
   @IsOptional() @IsIn(['DRAFT', 'PENDING_REVIEW', 'APPROVED', 'REJECTED', 'ARCHIVED']) status?: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'ARCHIVED';
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => AdminProductVariantDto) variants?: AdminProductVariantDto[];
 }
 
 export class AdminOfferDto {
@@ -74,6 +88,16 @@ export class HomeCategoryCardDto {
 
 export class AdminOrderStatusDto {
   @IsIn(['PLACED', 'PARTIALLY_ACCEPTED', 'ACCEPTED', 'PARTIALLY_DISPATCHED', 'DISPATCHED', 'DELIVERED', 'PARTIALLY_CANCELLED', 'CANCELLED', 'REJECTED']) status!: string;
+}
+
+export class AdminOrderDeliveryAddressDto {
+  @IsString() @MinLength(2) @MaxLength(120) deliveryName!: string;
+  @IsPhoneNumber('IN') deliveryPhone!: string;
+  @IsString() @Length(8, 300) deliveryAddress!: string;
+  @IsString() @MaxLength(100) deliveryArea!: string;
+  @IsString() @MaxLength(100) deliveryDistrict!: string;
+  @IsString() @Length(6, 6) deliveryPinCode!: string;
+  @IsOptional() @IsString() @MaxLength(100) deliveryState?: string;
 }
 
 export class ReviewReturnRequestDto {
@@ -104,6 +128,10 @@ export class AdminShipmentStatusDto {
 
 export class AdminPermissionsDto {
   @IsArray() @IsIn(['CATALOG', 'RETAILERS', 'ORDERS', 'INVENTORY', 'FINANCE', 'DELIVERY', 'REPORTS', 'NOTIFICATIONS', 'SETTINGS', 'USERS', 'PURCHASING', 'STAFF', 'ACTIVITY'], { each: true }) permissions!: string[];
+}
+
+export class SupplierPermissionsDto {
+  @IsArray() @ArrayUnique() @IsIn(['CATALOG', 'ORDERS', 'INVENTORY'], { each: true }) permissions!: string[];
 }
 
 export class AdminPromotionDto {
@@ -158,4 +186,6 @@ export class AdminListQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 50;
   @IsOptional() @IsString() @MaxLength(100) search?: string;
   @IsOptional() @IsString() @MaxLength(30) status?: string;
+  @IsOptional() @IsDateString() fromDate?: string;
+  @IsOptional() @IsDateString() toDate?: string;
 }

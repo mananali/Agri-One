@@ -36,6 +36,8 @@ yarn-error.log*
 
 # vercel
 .vercel
+/deploy/production.env
+/.run-logs/
 
 # typescript
 *.tsbuildinfo

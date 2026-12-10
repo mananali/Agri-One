@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { AuthRateLimitService } from './auth-rate-limit.service';
 
 @Module({
   imports: [ConfigModule, JwtModule.registerAsync({
@@ -12,7 +13,7 @@ import { AuthService } from './auth.service';
     useFactory: (config: ConfigService) => ({ secret: config.getOrThrow<string>('JWT_SECRET') }),
   })],
   controllers: [AuthController],
-  providers: [AuthService],
+  providers: [AuthService, AuthRateLimitService],
   exports: [JwtModule],
 })
 export class AuthModule {}

@@ -1,2 +1,2 @@
-import { InfoPage } from "@/components/PublicSite";
-export default function Page() { return <InfoPage slug="brands" />; }
+import { BrandsLandingPage } from "@/components/AgriSite";
+export default function Page() { return <BrandsLandingPage />; }

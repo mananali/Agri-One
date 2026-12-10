@@ -35,7 +35,7 @@ function AgriTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
         const options = descriptors[route.key].options;
         const label = typeof options.tabBarLabel === "string" ? options.tabBarLabel : options.title ?? route.name;
         const name = route.name as VisibleTab;
-        const tint = focused ? "#119B3B" : "#171A18";
+        const tint = focused ? colors.green : "#44564A";
         return <Pressable
           key={route.key}
           accessibilityRole="tab"
@@ -47,11 +47,10 @@ function AgriTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
             if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
           }}
           onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}
-          style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
-          {focused && <View style={styles.activeIndicator} />}
+          style={({ pressed }) => [styles.tab, focused && styles.focusedTab, pressed && styles.pressed]}>
           {index > 0 && <View pointerEvents="none" style={styles.divider} />}
           <View style={styles.iconBox}>
-            <SymbolView name={tabIcons[name]} size={35} tintColor={tint} />
+          <SymbolView name={tabIcons[name]} size={31} tintColor={tint} />
             {name === "cart" && cartCount > 0 && <View style={styles.cartBadge}><Text style={styles.cartBadgeText}>{cartCount > 99 ? "99+" : cartCount}</Text></View>}
           </View>
           <Text numberOfLines={1} style={[styles.label, { color: tint }, focused && styles.activeLabel]}>{label}</Text>
@@ -79,15 +78,15 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { paddingHorizontal: 4, paddingTop: 4, backgroundColor: colors.canvas },
-  bar: { height: 64, flexDirection: "row", alignItems: "stretch", padding: 2, borderWidth: 1, borderColor: colors.line, borderRadius: 0, backgroundColor: colors.white, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 7, elevation: 2 },
-  tab: { flex: 1, minWidth: 0, position: "relative", alignItems: "center", justifyContent: "center", borderRadius: 27 },
-  activeIndicator: { position: "absolute", bottom: -2, width: "76%", height: 5, borderRadius: 4, backgroundColor: colors.green },
-  divider: { position: "absolute", left: 0, top: 16, bottom: 16, width: 1, backgroundColor: colors.line },
-  iconBox: { width: 38, height: 38, position: "relative", alignItems: "center", justifyContent: "center" },
+  safeArea: { paddingHorizontal: 8, paddingTop: 3, backgroundColor: colors.canvas },
+  bar: { height: 58, flexDirection: "row", alignItems: "stretch", gap: 2, paddingHorizontal: 4, paddingTop: 2, paddingBottom: 1, borderWidth: 1, borderColor: colors.line, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, backgroundColor: colors.white, shadowColor: colors.shadow, shadowOffset: { width: 0, height: -3 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 10 },
+  tab: { flex: 1, minWidth: 0, position: "relative", alignItems: "center", justifyContent: "center", borderRadius: 14 },
+  focusedTab: { backgroundColor: "#A6D4AE" },
+  divider: { position: "absolute", left: -1, top: 13, bottom: 13, width: 1, backgroundColor: colors.line },
+  iconBox: { width: 34, height: 34, position: "relative", alignItems: "center", justifyContent: "center" },
   cartBadge: { position: "absolute", top: -5, right: -8, minWidth: 21, height: 21, paddingHorizontal: 5, alignItems: "center", justifyContent: "center", borderRadius: 11, backgroundColor: "#E83437", borderWidth: 1, borderColor: "#FFFFFF" },
   cartBadgeText: { color: "#FFFFFF", fontSize: 12, lineHeight: 15, fontWeight: "900" },
-  label: { marginTop: 1, fontSize: 14, lineHeight: 19, fontWeight: "600", textAlign: "center" },
+  label: { marginTop: 0, fontSize: 13, lineHeight: 17, fontWeight: "600", textAlign: "center" },
   activeLabel: { fontWeight: "700" },
   pressed: { opacity: 0.82 },
 });

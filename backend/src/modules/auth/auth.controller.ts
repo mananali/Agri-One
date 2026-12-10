@@ -1,17 +1,18 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { Public, Roles } from '../../common/auth.decorator';
 import type { AuthenticatedRequest } from '../../common/auth.types';
 import { AuthService } from './auth.service';
+import { AuthRateLimitService } from './auth-rate-limit.service';
 import { LoginDto, PrincipalCertificateApplicationDto, RegisterDto, RetailerBusinessProfileDto, TestRetailerLoginDto, UpdateProfileDto, UploadComplianceDocumentDto } from './auth.dto';
 import { UpdateShopDetailsDto } from './shop-details.dto';
 
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(private readonly auth: AuthService, private readonly authRateLimit: AuthRateLimitService) {}
 
   @Post('register') @Public()
   @ApiOperation({ summary: 'Register a retailer or supplier business. Admin roles cannot self-register.' })
@@ -19,14 +20,45 @@ export class AuthController {
 
   @Post('login') @Public()
   @ApiOperation({ summary: 'Sign in and receive a bearer token' })
-  login(@Body() dto: LoginDto) { return this.auth.login(dto); }
+  async login(@Req() request: Request, @Body() dto: LoginDto) {
+    await this.authRateLimit.checkLogin(request.ip ?? request.socket.remoteAddress ?? 'unknown', dto.email);
+    return this.auth.login(dto);
+  }
 
   @Post('test-retailer-login') @Public()
   @ApiOperation({ summary: 'Development-only login for the configured retailer test phone; disabled in production' })
-  testRetailerLogin(@Body() dto: TestRetailerLoginDto) { return this.auth.testRetailerLogin(dto.phoneNumber); }
+  async testRetailerLogin(@Req() request: Request, @Body() dto: TestRetailerLoginDto) {
+    await this.authRateLimit.checkTestLogin(request.ip ?? request.socket.remoteAddress ?? 'unknown', dto.phoneNumber);
+    return this.auth.testRetailerLogin(dto.phoneNumber);
+  }
 
   @Get('me') @ApiBearerAuth()
   current(@Req() request: AuthenticatedRequest) { return this.auth.currentUser(request.user.sub); }
+
+  @Post('me/profile-photo') @ApiBearerAuth() @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', {
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (_request, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)),
+  }))
+  @ApiOperation({ summary: 'Upload the signed-in user profile photo' })
+  uploadProfilePhoto(@Req() request: AuthenticatedRequest, @UploadedFile() file?: { originalname: string; mimetype: string; buffer: Buffer }) {
+    if (!file) throw new BadRequestException('Choose a JPG, PNG, or WebP photo under 5 MB');
+    const validSignature = file.mimetype === 'image/jpeg'
+      ? file.buffer.subarray(0, 3).toString('hex') === 'ffd8ff'
+      : file.mimetype === 'image/png'
+        ? file.buffer.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'
+        : file.buffer.subarray(0, 4).toString() === 'RIFF' && file.buffer.subarray(8, 12).toString() === 'WEBP';
+    if (!validSignature) throw new BadRequestException('The photo contents do not match the selected image type');
+    return this.auth.uploadProfilePhoto(request.user.sub, file);
+  }
+
+  @Get('me/profile-photo') @ApiBearerAuth()
+  async profilePhoto(@Req() request: AuthenticatedRequest, @Res() response: Response) {
+    const photo = await this.auth.getProfilePhoto(request.user.sub);
+    response.setHeader('Cache-Control', 'private, no-store');
+    response.type(photo.mimeType);
+    return response.sendFile(photo.path);
+  }
 
   @Patch('me') @ApiBearerAuth()
   @ApiOperation({ summary: 'Update the signed-in user and organization profile details' })

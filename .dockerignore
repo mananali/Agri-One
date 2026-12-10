@@ -1,0 +1,16 @@
+.git
+.next
+node_modules
+mobile/node_modules
+backend/node_modules
+backend/dist
+backend/uploads
+backend/private-uploads
+backend/private-backups
+mobile/.expo
+mobile/dist
+mobile/web-build
+.env*
+!.env.example
+*.tsbuildinfo
+.run-logs

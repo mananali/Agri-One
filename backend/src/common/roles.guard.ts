@@ -22,6 +22,14 @@ export class RolesGuard implements CanActivate {
         if (!account || (!account.isSuperAdmin && !account.adminPermissions.includes(required as never))) throw new ForbiddenException('Your admin account does not have permission for this module');
       }
     }
+    if (request.user.role === 'SUPPLIER') {
+      const path = request.originalUrl.split('?')[0] ?? request.originalUrl;
+      const required = path.includes('/supplier/products') ? 'CATALOG' : path.includes('/supplier/offers/') ? 'INVENTORY' : path.includes('/orders') ? 'ORDERS' : undefined;
+      if (required) {
+        const account = await this.prisma.user.findUnique({ where: { id: request.user.sub }, select: { supplierPermissions: true } });
+        if (!account?.supplierPermissions.includes(required)) throw new ForbiddenException('Your supplier account does not have permission for this module');
+      }
+    }
     return true;
   }
 }

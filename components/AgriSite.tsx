@@ -5,12 +5,53 @@ import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { marketplaceCategories, marketplaceProducts, formatRupees, type MarketplaceProduct } from "@/lib/agri-data";
-import { fetchCatalogBrands, fetchCatalogCategories, fetchCatalogProduct, fetchCatalogProducts, fetchCatalogPromotions, type CatalogBrand, type CatalogCategory, type CatalogPromotion } from "@/lib/catalog-api";
+import { fetchCatalogBrands, fetchCatalogCategories, fetchCatalogHomeOfferPosters, fetchCatalogHomepageHeroBannerOverrides, fetchCatalogHomeProductSections, fetchCatalogHomeTopSelling, fetchCatalogProduct, fetchCatalogProducts, fetchCatalogPromotions, toMarketplaceProduct, type CatalogBrand, type CatalogCategory, type CatalogHomeOfferPoster, type CatalogHomepageHeroBannerOverride, type CatalogHomeProductSections, type CatalogHomeTopSelling, type CatalogOffer, type CatalogRecord, type CatalogPromotion } from "@/lib/catalog-api";
 import { BrandMark } from "@/components/BrandMark";
+import { AuthForm } from "@/components/AuthForm";
+import { getApiBase, getApiOrigin } from "@/lib/api-base";
+
+const EMPTY_MARKETPLACE_PRODUCTS: MarketplaceProduct[] = [];
 
 type CartLine = { id: string; quantity: number };
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
-const API_ORIGIN = new URL(API_BASE).origin;
+type ServerCartEntry = { offerId: string; quantity: number; product: Omit<CatalogRecord, "offers">; offer: CatalogOffer };
+const API_BASE = getApiBase;
+const API_ORIGIN = getApiOrigin;
+type CommunityStats = { farmers: number; retailers: number; suppliers: number };
+function useCommunityStats() {
+  const [stats, setStats] = useState<CommunityStats>({ farmers: 0, retailers: 0, suppliers: 0 });
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${API_BASE()}/catalog/homepage/community-stats`, { cache: "no-store", signal: controller.signal })
+      .then(async (response) => { if (!response.ok) throw new Error("Could not load community counts"); return response.json() as Promise<Partial<CommunityStats>>; })
+      .then((value) => setStats({ farmers: Number.isSafeInteger(value.farmers) && Number(value.farmers) >= 0 ? Number(value.farmers) : 0, retailers: Number.isSafeInteger(value.retailers) && Number(value.retailers) >= 0 ? Number(value.retailers) : 0, suppliers: Number.isSafeInteger(value.suppliers) && Number(value.suppliers) >= 0 ? Number(value.suppliers) : 0 }))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+  return stats;
+}
+
+function AnimatedCommunityCount({ value, showPlus = false }: { value: number; showPlus?: boolean }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (value <= 0) { setShown(0); return; }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setShown(value); return; }
+    const countDuration = 1500;
+    const pauseDuration = 850;
+    let cycleStartedAt = performance.now();
+    let frame = 0;
+    const animate = (now: number) => {
+      const elapsed = now - cycleStartedAt;
+      if (elapsed < countDuration) setShown(Math.min(value, Math.floor((elapsed / countDuration) * value)));
+      else if (elapsed < countDuration + pauseDuration) setShown(value);
+      else { cycleStartedAt = now; setShown(0); }
+      frame = window.requestAnimationFrame(animate);
+    };
+    frame = window.requestAnimationFrame(animate);
+    return () => window.cancelAnimationFrame(frame);
+  }, [value]);
+  return <span aria-label={value.toLocaleString("en-IN") + (showPlus ? "+" : "")}>{shown.toLocaleString("en-IN")}{showPlus ? "+" : ""}</span>;
+}
+
 const HOME_BANNERS = [
   { src: "/agri-one-banner.png", alt: "Agri-One smart farming solutions with a farmer and field" },
   { src: "/agri-one-banner1.png", alt: "Agri-One agriculture marketplace with fertilizer products" },
@@ -28,6 +69,7 @@ const CART_PRODUCTS_KEY = "agri-one-cart-products-v1";
 const EMPTY_CART: CartLine[] = [];
 let cartSnapshot = EMPTY_CART;
 let cartInitialized = false;
+let remoteCartSyncTimer: number | null = null;
 
 function getCart(): CartLine[] {
   return getCartSnapshot();
@@ -52,24 +94,46 @@ function useCart() {
   return useSyncExternalStore(subscribeCart, getCartSnapshot, () => EMPTY_CART);
 }
 
-function saveCart(lines: CartLine[]) {
+function queueRemoteCartSync() {
+  if (typeof window === "undefined") return;
+  const token = window.sessionStorage.getItem("agri-one-access-token");
+  if (!token) return;
+  if (remoteCartSyncTimer !== null) window.clearTimeout(remoteCartSyncTimer);
+  remoteCartSyncTimer = window.setTimeout(() => {
+    remoteCartSyncTimer = null;
+    const items = cartSnapshot.flatMap((line) => {
+      const offerId = getCartProduct(line.id)?.offerId;
+      return offerId ? [{ offerId, quantity: line.quantity }] : [];
+    });
+    void fetch(`${API_BASE()}/orders/cart`, {
+      method: "PUT",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ items }),
+    }).catch(() => undefined);
+  }, 300);
+}
+
+function saveCart(lines: CartLine[], syncRemote = true) {
   cartSnapshot = lines;
   cartInitialized = true;
   window.localStorage.setItem(CART_KEY, JSON.stringify(lines));
   window.dispatchEvent(new Event("agri-cart-change"));
+  if (syncRemote) queueRemoteCartSync();
 }
 
 function addCartItem(id: string, quantity = 1, product?: MarketplaceProduct) {
+  const cartId = product?.offerId ?? id;
   if (product && typeof window !== "undefined") {
     try {
       const cached = JSON.parse(window.localStorage.getItem(CART_PRODUCTS_KEY) ?? "{}") as Record<string, MarketplaceProduct>;
-      cached[id] = product;
+      cached[cartId] = product;
       window.localStorage.setItem(CART_PRODUCTS_KEY, JSON.stringify(cached));
-    } catch { window.localStorage.setItem(CART_PRODUCTS_KEY, JSON.stringify({ [id]: product })); }
+    } catch { window.localStorage.setItem(CART_PRODUCTS_KEY, JSON.stringify({ [cartId]: product })); }
   }
   const current = getCart();
-  const found = current.find((line) => line.id === id);
-  saveCart(found ? current.map((line) => line.id === id ? { ...line, quantity: line.quantity + quantity } : line) : [...current, { id, quantity }]);
+  const found = current.find((line) => line.id === cartId);
+  saveCart(found ? current.map((line) => line.id === cartId ? { ...line, quantity: line.quantity + quantity } : line) : [...current, { id: cartId, quantity }]);
 }
 
 function getCartProduct(id: string): MarketplaceProduct | undefined {
@@ -85,10 +149,13 @@ function syncCartProductSnapshots(products: MarketplaceProduct[], pruneUnavailab
   if (typeof window === "undefined") return;
   try {
     const cached = JSON.parse(window.localStorage.getItem(CART_PRODUCTS_KEY) ?? "{}") as Record<string, MarketplaceProduct>;
-    for (const product of products) cached[product.id] = product;
+    for (const product of products) {
+      cached[product.id] = product;
+      if (product.offerId) cached[product.offerId] = product;
+    }
     window.localStorage.setItem(CART_PRODUCTS_KEY, JSON.stringify(cached));
     if (pruneUnavailable) {
-      const availableIds = new Set(products.map((product) => product.id));
+      const availableIds = new Set(products.flatMap((product) => product.offerId ? [product.id, product.offerId] : [product.id]));
       const current = getCart();
       const remaining = current.filter((line) => availableIds.has(line.id));
       if (remaining.length !== current.length) saveCart(remaining);
@@ -96,6 +163,45 @@ function syncCartProductSnapshots(products: MarketplaceProduct[], pruneUnavailab
       window.dispatchEvent(new Event("agri-cart-change"));
     }
   } catch { /* Leave the current cart intact when local storage is unavailable. */ }
+}
+
+function applyServerCart(entries: ServerCartEntry[]) {
+  const cached = JSON.parse(window.localStorage.getItem(CART_PRODUCTS_KEY) ?? "{}") as Record<string, MarketplaceProduct>;
+  const lines = entries.map((entry) => {
+    const product = toMarketplaceProduct({ ...entry.product, offers: [entry.offer] });
+    product.offerId = entry.offerId;
+    product.pack = [entry.offer.packSize || entry.product.packSize, entry.offer.unit || entry.product.unit].filter(Boolean).join(" ") || product.pack;
+    cached[entry.offerId] = product;
+    cached[entry.product.id] = product;
+    return { id: entry.offerId, quantity: entry.quantity };
+  });
+  window.localStorage.setItem(CART_PRODUCTS_KEY, JSON.stringify(cached));
+  saveCart(lines, false);
+}
+
+async function refreshServerCart() {
+  if (typeof window === "undefined") return;
+  const token = window.sessionStorage.getItem("agri-one-access-token");
+  if (!token) return;
+  const headers = { Authorization: `Bearer ${token}` };
+  const response = await fetch(`${API_BASE()}/orders/cart`, { headers, cache: "no-store" });
+  if (!response.ok) return;
+  const serverEntries = await response.json() as ServerCartEntry[];
+  if (serverEntries.length) { applyServerCart(serverEntries); return; }
+
+  const localItems = getCart().flatMap((line) => {
+    const product = getCartProduct(line.id);
+    return product?.offerId ? [{ offerId: product.offerId, quantity: line.quantity }] : [];
+  });
+  if (!localItems.length) { applyServerCart([]); return; }
+  const upload = await fetch(`${API_BASE()}/orders/cart`, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify({ items: localItems }),
+  });
+  if (upload.ok) applyServerCart(await upload.json() as ServerCartEntry[]);
+  else applyServerCart([]);
 }
 
 function removeUnavailableCartProduct(slug: string, fallback?: MarketplaceProduct) {
@@ -118,10 +224,29 @@ export function AgriHeader() {
   const pathname = usePathname();
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const [search, setSearch] = useState("");
+  const accountRef = useRef<HTMLDivElement>(null);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    const refresh = () => { void refreshServerCart().catch(() => undefined); };
+    refresh();
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("agri-auth-change", refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); window.removeEventListener("agri-auth-change", refresh); };
+  }, [pathname]);
+  useEffect(() => {
+    if (!loginOpen) return;
+    const closeOutside = (event: MouseEvent) => { if (!accountRef.current?.contains(event.target as Node)) setLoginOpen(false); };
+    const closeEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setLoginOpen(false); };
+    document.addEventListener("mousedown", closeOutside);
+    document.addEventListener("keydown", closeEscape);
+    return () => { document.removeEventListener("mousedown", closeOutside); document.removeEventListener("keydown", closeEscape); };
+  }, [loginOpen]);
   return <>
     <div className="agri-topbar"><div className="agri-container agri-topbar-inner"><span>⌖ <b>Balarampur Bazar, Cooch Behar, WB</b></span><a href="tel:+919933329102">☎ <b>9933329102</b></a><div className="agri-toplinks"><Link href="/farmer">Farmer Helpline</Link><i/> <Link href="/retailer">Track Order</Link><i/> <Link href="/contact">Support</Link><span className="agri-social-mini">f&nbsp; ▶&nbsp;◎</span></div></div></div>
-    <header className="agri-header"><div className="agri-container agri-header-inner"><Link href="/" className="agri-logo"><BrandMark className="agri-logo-mark"/><span><strong>Agri-<b>One</b></strong><small>Smart Farming Solutions</small></span></Link><button className="agri-menu-toggle" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><span className="agri-menu-icon" aria-hidden="true"/></button><nav className={menuOpen ? "agri-reference-nav is-open" : "agri-reference-nav"}><Link href="/" className={`agri-reference-nav-link ${pathname === "/" ? "is-active" : ""}`} onClick={() => setMenuOpen(false)}><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="m2 9 8-7 8 7v9h-6v-6H8v6H2z" fill="currentColor"/></svg>Home</Link><Link href="/products" className={`agri-reference-nav-link has-menu ${pathname.startsWith("/products") ? "is-active" : ""}`} onClick={() => setMenuOpen(false)}>Products</Link><Link href="/categories" className={`agri-reference-nav-link has-menu ${pathname === "/categories" ? "is-active" : ""}`} onClick={() => setMenuOpen(false)}>Categories</Link><Link href="/about" className={`agri-reference-nav-link ${pathname === "/about" ? "is-active" : ""}`} onClick={() => setMenuOpen(false)}>About Us</Link><Link href="/contact" className={`agri-reference-nav-link ${pathname === "/contact" ? "is-active" : ""}`} onClick={() => setMenuOpen(false)}>Contact</Link></nav><form className="agri-search" onSubmit={(event) => { event.preventDefault(); router.push(`/products?search=${encodeURIComponent(search)}`); }}><svg className="agri-search-leading" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input aria-label="Search products" placeholder="Search products..." value={search} onChange={(event) => setSearch(event.target.value)}/><button aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button></form><Link href="/login" className="agri-account"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="8" r="5"/><path d="M4 25v-3a10 10 0 0 1 20 0v3z"/></svg><span><small>For Retailer</small>Login</span></Link><Link href="/cart" className="agri-cart-link" aria-label={`Shopping cart, ${cartCount} items`}><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M2 4h4l3.2 15.2a2 2 0 0 0 2 1.6h12.5a2 2 0 0 0 1.9-1.4L29 9H8"/><circle cx="12" cy="25" r="1.8"/><circle cx="23" cy="25" r="1.8"/></svg><b>{cartCount}</b></Link></div></header>
+    <header className="agri-header"><div className="agri-container agri-header-inner"><Link href="/" className="agri-logo"><BrandMark className="agri-logo-mark"/><span><strong>Agri-<b>One</b></strong><small>Smart Farming Solutions</small></span></Link><button className="agri-menu-toggle" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><span className="agri-menu-icon" aria-hidden="true"/></button><nav className={menuOpen ? "agri-reference-nav is-open" : "agri-reference-nav"}><Link href="/" className={`agri-reference-nav-link ${pathname === "/" ? "is-active" : ""}`} onClick={() => setMenuOpen(false)}><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="m2 9 8-7 8 7v9h-6v-6H8v6H2z" fill="currentColor"/></svg>Home</Link><Link href="/products" className={`agri-reference-nav-link has-menu ${pathname.startsWith("/products") ? "is-active" : ""}`} onClick={() => setMenuOpen(false)}>Products</Link><Link href="/categories" className={`agri-reference-nav-link has-menu ${pathname === "/categories" ? "is-active" : ""}`} onClick={() => setMenuOpen(false)}>Categories</Link><Link href="/about" className={`agri-reference-nav-link ${pathname === "/about" ? "is-active" : ""}`} onClick={() => setMenuOpen(false)}>About Us</Link><Link href="/contact" className={`agri-reference-nav-link ${pathname === "/contact" ? "is-active" : ""}`} onClick={() => setMenuOpen(false)}>Contact</Link></nav><form className="agri-search" onSubmit={(event) => { event.preventDefault(); router.push(`/products?search=${encodeURIComponent(search)}`); }}><svg className="agri-search-leading" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input aria-label="Search products" placeholder="Search products..." value={search} onChange={(event) => setSearch(event.target.value)}/><button aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button></form><div className="agri-account-wrap" ref={accountRef}><button type="button" className="agri-account" onClick={() => setLoginOpen(value => !value)} aria-haspopup="dialog" aria-expanded={loginOpen} aria-controls="agri-auth-popover"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="8" r="5"/><path d="M4 25v-3a10 10 0 0 1 20 0v3z"/></svg><span><small>For Retailer</small>Login</span></button>{loginOpen && <section id="agri-auth-popover" className="agri-auth-popover" role="dialog" aria-label="Sign in or create an account"><div className="agri-auth-tabs" role="tablist" aria-label="Account options"><button type="button" role="tab" aria-selected={authMode === "login"} className={authMode === "login" ? "is-active" : ""} onClick={() => setAuthMode("login")}><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="9" r="6"/><path d="M4 29c0-7 5-12 12-12s12 5 12 12"/></svg>Sign in</button><button type="button" role="tab" aria-selected={authMode === "register"} className={authMode === "register" ? "is-active" : ""} onClick={() => setAuthMode("register")}><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="11" cy="9" r="6"/><path d="M1 29c0-7 4-12 10-12 3 0 6 1 8 4M25 16v12M19 22h12"/></svg>Sign up</button></div><div className="agri-auth-heading"><BrandMark className="agri-auth-brand-mark"/><span/><div><h2>{authMode === "login" ? "Sign in to your account" : "Create your business account"}</h2></div></div><AuthForm key={authMode} mode={authMode}/><div className="agri-auth-decoration" aria-hidden="true"/></section>}</div><Link href="/cart" className="agri-cart-link" aria-label={`Shopping cart, ${cartCount} items`}><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M2 4h4l3.2 15.2a2 2 0 0 0 2 1.6h12.5a2 2 0 0 0 1.9-1.4L29 9H8"/><circle cx="12" cy="25" r="1.8"/><circle cx="23" cy="25" r="1.8"/></svg><b>{cartCount}</b></Link></div></header>
   </>;
 }
 
@@ -160,27 +285,79 @@ function SectionHeading({ icon, title, href, action }: { icon: string; title: st
   return <div className="agri-section-heading"><h2>{icon && <span>{icon}</span>}{title}</h2>{href && <Link href={href}>{action ?? "View All"} <b>→</b></Link>}</div>;
 }
 
+const SHARED_HOME_CATEGORY_ORDER = ["seeds", "fertilizers", "pesticides", "equipment"] as const;
+const SHARED_HOME_SECTION_ORDER = ["pesticides", "equipment", "fertilizers", "seeds"] as const;
+const HOME_SECTION_CATEGORY_PATTERN: Record<(typeof SHARED_HOME_SECTION_ORDER)[number], RegExp> = {
+  pesticides: /pesticid|insecticid|fungicid|herbicid|crop.?protect/i,
+  equipment: /equipment|tool|implement|irrigation/i,
+  fertilizers: /fertiliz|manure/i,
+  seeds: /seed/i,
+};
+
+function HomeProductRow({ title, products, onAdded }: { title: string; products: MarketplaceProduct[]; onAdded: () => void }) {
+  if (!products.length) return null;
+  return <section className="agri-home-section agri-home-products"><SectionHeading icon="" title={title} href="/products" action="View All"/><div className="agri-product-grid">{products.map((product) => <ProductCard key={product.id} product={product} onAdded={onAdded}/>)}</div></section>;
+}
+
+function HomeSidebar({ categories, promotions }: { categories: Array<{ slug: string; name: string }>; promotions: CatalogPromotion[] }) {
+  const promotion = promotions[0];
+  return <aside className="agri-home-sidebar" aria-label="Shop highlights">
+    <article className="agri-home-side-offer">
+      <span className="agri-home-side-eyebrow">{promotion ? "CURRENT OFFER" : "AGRI-ONE PICKS"}</span>
+      <h3>{promotion?.title ?? "Good products for every season"}</h3>
+      <p>{promotion?.body ?? "Explore trusted farm inputs and equipment, all in one place."}</p>
+      {promotion ? <small>Offer ends {new Date(promotion.endsAt).toLocaleDateString("en-IN")}</small> : <small>Browse products selected for your business</small>}
+      <Link href="/products">{promotion ? "Shop this offer" : "Explore products"} <b>→</b></Link>
+    </article>
+    <section className="agri-home-side-categories">
+      <header><span>QUICK SHOP</span><h3>Popular categories</h3></header>
+      {categories.slice(0, 4).map((category) => <Link href={`/products?category=${category.slug}`} key={category.slug}><span>{category.name}</span><b>→</b></Link>)}
+      <Link className="agri-home-side-all" href="/categories">All categories <b>→</b></Link>
+    </section>
+    <Link className="agri-home-side-help" href="/contact"><span>RETAILER SUPPORT</span><strong>Need help choosing?</strong><small>Talk to our team about your order.</small><b>Contact us →</b></Link>
+  </aside>;
+}
+
 export function MarketplaceHome() {
+  const communityStats = useCommunityStats();
   const [heroSlide, setHeroSlide] = useState(0);
   const [toast, setToast] = useState("");
-  const [homeProducts, setHomeProducts] = useState<MarketplaceProduct[]>(marketplaceProducts);
+  const [homeProducts, setHomeProducts] = useState<MarketplaceProduct[]>([]);
   const [homeCategoryImages, setHomeCategoryImages] = useState<Record<string, string>>({});
-  const [activeCategories, setActiveCategories] = useState<CatalogCategory[] | null>(null);
+  const [activeCategories, setActiveCategories] = useState<CatalogCategory[]>([]);
   const [promotions, setPromotions] = useState<CatalogPromotion[]>([]);
-  const [homeBrands, setHomeBrands] = useState<CatalogBrand[]>(() => [...new Map(marketplaceProducts.map((product) => [product.brand, { id: product.brand, name: product.brand, slug: product.brand.toLowerCase().replace(/[^a-z0-9]+/g, "-") }])).values()]);
+  const [homeBrands, setHomeBrands] = useState<CatalogBrand[]>([]);
+  const [homePosters, setHomePosters] = useState<CatalogHomeOfferPoster[]>([]);
+  const [heroBannerOverrides, setHeroBannerOverrides] = useState<CatalogHomepageHeroBannerOverride[]>([]);
+  const [homeProductSections, setHomeProductSections] = useState<CatalogHomeProductSections | null>(null);
+  const [topSelling, setTopSelling] = useState<CatalogHomeTopSelling | null>(null);
+  const [catalogError, setCatalogError] = useState("");
+  const heroBanners = useMemo(() => homePosters.length
+    ? homePosters.map((poster) => ({ src: poster.imageUrl.startsWith("http") ? poster.imageUrl : `${API_ORIGIN()}${poster.imageUrl}`, alt: poster.title || "Agri-One offer", id: poster.id }))
+    : HOME_BANNERS.map((banner, index) => {
+      const override = heroBannerOverrides.find((item) => item.id === `banner-${index + 1}`);
+      const src = override ? (override.imageUrl.startsWith("http") ? override.imageUrl : `${API_ORIGIN()}${override.imageUrl}`) : banner.src;
+      return { ...banner, src, id: banner.src };
+    }), [heroBannerOverrides, homePosters]);
+  const activeHeroSlide = heroBanners.length ? heroSlide % heroBanners.length : 0;
   useEffect(() => {
-    const timer = window.setInterval(() => setHeroSlide((current) => (current + 1) % HOME_BANNERS.length), 2850);
+    if (heroBanners.length < 2) return;
+    const timer = window.setInterval(() => setHeroSlide((current) => (current + 1) % heroBanners.length), 4200);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [heroBanners.length]);
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
     const load = () => {
-      void fetch(`${API_BASE}/catalog/home-category-cards`, { signal: controller.signal, cache: "no-store" }).then((response) => response.ok ? response.json() as Promise<Record<string, string>> : {}).then((items) => { if (active) setHomeCategoryImages(items); }).catch(() => undefined);
-      void fetchCatalogProducts({ signal: controller.signal }).then((items) => { if (active) { setHomeProducts(items); syncCartProductSnapshots(items, true); } }).catch(() => { if (active) setHomeProducts(marketplaceProducts); });
-      void fetchCatalogBrands(controller.signal).then((items) => { if (active) setHomeBrands(items.length ? items : []); }).catch(() => undefined);
-      void fetchCatalogCategories(controller.signal).then((items) => { if (active) setActiveCategories(items); }).catch(() => undefined);
-      void fetchCatalogPromotions(controller.signal).then((items) => { if (active) setPromotions(items); }).catch(() => undefined);
+      void fetch(`${API_BASE()}/catalog/home-category-cards`, { signal: controller.signal, cache: "no-store" }).then((response) => response.ok ? response.json() as Promise<Record<string, string>> : {}).then((items) => { if (active) setHomeCategoryImages(items); }).catch(() => undefined);
+      void fetchCatalogProducts({ signal: controller.signal }).then((items) => { if (active) { setHomeProducts(items); setCatalogError(""); syncCartProductSnapshots(items, true); } }).catch((error) => { if (active && error instanceof Error && error.name !== "AbortError") { setHomeProducts([]); setCatalogError(error.message); } });
+      void fetchCatalogBrands(controller.signal).then((items) => { if (active) setHomeBrands(items); }).catch(() => { if (active) setHomeBrands([]); });
+      void fetchCatalogCategories(controller.signal).then((items) => { if (active) setActiveCategories(items); }).catch(() => { if (active) setActiveCategories([]); });
+      void fetchCatalogPromotions(controller.signal).then((items) => { if (active) setPromotions(items); }).catch(() => { if (active) setPromotions([]); });
+      void fetchCatalogHomeOfferPosters(controller.signal).then((items) => { if (active) setHomePosters(items); }).catch(() => { if (active) setHomePosters([]); });
+      void fetchCatalogHomepageHeroBannerOverrides(controller.signal).then((items) => { if (active) setHeroBannerOverrides(items); }).catch(() => { if (active) setHeroBannerOverrides([]); });
+      void fetchCatalogHomeProductSections(controller.signal).then((items) => { if (active) setHomeProductSections(items); }).catch(() => { if (active) setHomeProductSections(null); });
+      void fetchCatalogHomeTopSelling(controller.signal).then((items) => { if (active) setTopSelling(items); }).catch(() => { if (active) setTopSelling(null); });
     };
     load();
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 30_000);
@@ -188,20 +365,45 @@ export function MarketplaceHome() {
     return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
   }, []);
   const added = () => { setToast("Added to your cart"); window.setTimeout(() => setToast(""), 1800); };
-  const moveHero = (offset: number) => setHeroSlide((current) => (current + offset + HOME_BANNERS.length) % HOME_BANNERS.length);
+  const moveHero = (offset: number) => setHeroSlide((current) => (current + offset + heroBanners.length) % heroBanners.length);
   const latestProducts = useMemo(() => {
     const popularIds = new Set(homeProducts.slice(0, 8).map((product) => product.id));
     return [...homeProducts]
       .sort((a, b) => (Date.parse(b.createdAt ?? "") || 0) - (Date.parse(a.createdAt ?? "") || 0))
-      .filter((product) => !popularIds.has(product.id))
-      .slice(0, 8);
+      .filter((product) => !popularIds.has(product.id));
   }, [homeProducts]);
+  const homeCategories = useMemo(() => SHARED_HOME_CATEGORY_ORDER.flatMap((slug) => {
+    const category = activeCategories.find((item) => item.slug === slug);
+    if (!category) return [];
+    const media = HOME_CATEGORY_CARDS.find((item) => item.slug === category.slug);
+    const productImage = homeProducts.find((product) => product.category === category.name && product.image)?.image ?? "";
+    return [{
+      slug: category.slug,
+      name: slug === "equipment" ? "Agro Tools" : category.name,
+      bengali: media?.bengali ?? "",
+      description: category.description || media?.description || `Explore ${category.name.toLowerCase()} products`,
+      image: media?.image || productImage,
+      alt: media?.alt ?? `${category.name} products`,
+    }];
+  }), [activeCategories, homeProducts]);
+  const featuredRows = useMemo(() => homeProductSections ? SHARED_HOME_SECTION_ORDER.flatMap((key) => {
+    const config = homeProductSections[key];
+    if (!config.enabled) return [];
+    const products = config.productIds.length
+      ? config.productIds.map((id) => homeProducts.find((product) => product.id === id)).filter((product): product is MarketplaceProduct => Boolean(product))
+      : homeProducts.filter((product) => HOME_SECTION_CATEGORY_PATTERN[key].test(`${product.category} ${product.name}`));
+    return [{ key, title: config.title, products }];
+  }) : [], [homeProductSections, homeProducts]);
+  const primaryFeaturedRow = featuredRows.find((row) => row.products.length > 0);
+  const secondaryFeaturedRows = featuredRows.filter((row) => row !== primaryFeaturedRow);
+  const primaryHomeTitle = primaryFeaturedRow?.title ?? (topSelling?.enabled ? topSelling.title : "");
+  const primaryHomeProducts = primaryFeaturedRow?.products ?? (topSelling?.enabled ? topSelling.products : []);
   return <AgriSite><main>
-    <section className="agri-hero"><div className="agri-hero-carousel" role="region" aria-roledescription="carousel" aria-label="Agri-One featured banners"><div className="agri-hero-track" style={{ transform: `translateX(-${heroSlide * 100}%)` }}>{HOME_BANNERS.map((banner, index) => <div className={`agri-hero-slide ${heroSlide === index ? "is-active" : ""}`} key={banner.src} aria-hidden={heroSlide !== index}><Link className="agri-hero-banner" href="/products" tabIndex={heroSlide === index ? 0 : -1} aria-label={`Shop products from banner ${index + 1}`}><Image src={banner.src} alt={banner.alt} width={1600} height={500} priority={index === 0} /></Link></div>)}</div><button className="agri-carousel-arrow agri-carousel-prev" type="button" aria-label="Previous banner" onClick={() => moveHero(-1)}>&#8249;</button><button className="agri-carousel-arrow agri-carousel-next" type="button" aria-label="Next banner" onClick={() => moveHero(1)}>&#8250;</button><div className="agri-carousel-dots" aria-label="Choose a banner">{HOME_BANNERS.map((banner, index) => <button key={banner.src} type="button" className={heroSlide === index ? "is-active" : ""} aria-label={`Show banner ${index + 1}`} aria-current={heroSlide === index ? "true" : undefined} onClick={() => setHeroSlide(index)} />)}</div></div></section>
-    <div className="agri-container agri-home-content">{promotions.length > 0 && <section className="agri-home-section" aria-label="Current offers">{promotions.map((promotion) => <article key={promotion.id} style={{ marginBottom: 10, padding: 16, borderRadius: 10, background: "#0b5b2a", color: "white" }}><strong>{promotion.title}</strong><p style={{ margin: "5px 0 0", color: "#e8f6eb" }}>{promotion.body}</p><small style={{ color: "#c5e7cb" }}>Offer ends {new Date(promotion.endsAt).toLocaleDateString("en-IN")}</small></article>)}</section>}<section className="agri-home-section agri-home-category-section"><div className="agri-home-category-heading"><SectionHeading icon="🌿" title="Shop By Category" href="/categories" action="View All Categories"/><Link className="agri-category-all-products" href="/products">All Products <b>→</b></Link></div><div className="agri-category-feature-grid">{HOME_CATEGORY_CARDS.filter((category) => activeCategories === null || activeCategories.some((item) => item.slug === category.slug)).map((category) => { const image = homeCategoryImages[category.slug] ? `${API_ORIGIN}${homeCategoryImages[category.slug]}` : category.image; return <Link className="agri-category-feature-card" href={`/products?category=${category.slug}`} key={category.slug}><span className="agri-category-feature-art">{image ? <Image src={image} alt={category.alt} width={200} height={170} sizes="(max-width: 760px) 42vw, 200px" unoptimized={image.startsWith("http")}/> : <span aria-hidden="true">🚜</span>}</span><span className="agri-category-feature-copy"><span className="agri-category-bengali" lang="bn">{category.bengali}</span><strong>{category.name}</strong><small>{category.description}</small><span className="agri-category-view-all">View All <b>→</b></span></span></Link>; })}</div></section>
-    <section className="agri-home-section agri-home-products"><SectionHeading icon="" title="Popular Products" href="/products" action="View All Products"/><div className="agri-product-grid">{homeProducts.slice(0, 8).map((product) => <ProductCard key={product.id} product={product} onAdded={added}/>)}</div></section><section className="agri-home-section agri-home-brand-section"><SectionHeading icon="" title="Shop by Trusted Brand" href="/brands" action="View All Brands"/><div className="agri-home-brand-grid">{homeBrands.slice(0, 10).map((brand) => { const logo = brand.imageUrl ? (brand.imageUrl.startsWith("http") ? brand.imageUrl : `${API_ORIGIN}${brand.imageUrl}`) : ""; return <Link className="agri-home-brand-card" href={`/products?search=${encodeURIComponent(brand.name)}`} key={brand.id}><span className={logo ? "has-image" : ""}>{logo ? <Image src={logo} alt={`${brand.name} logo`} width={72} height={72} unoptimized/> : brand.name.slice(0, 1)}</span><div><strong>{brand.name}</strong>{brand.description && <small>{brand.description}</small>}</div></Link>; })}</div></section><section className="agri-home-section agri-home-products"><SectionHeading icon="" title="New Arrivals" href="/products" action="Explore All"/><div className="agri-product-grid">{latestProducts.map((product) => <ProductCard key={`new-${product.id}`} product={product} onAdded={added}/>)}</div></section><section className="agri-home-wholesale-section"><aside className="agri-wholesale-promo"><span>FOR RETAILERS &amp; DEALERS</span><h3>Get <em>Wholesale<br/>Price</em></h3><p>Better margins for your business.</p><Link href="/retailer">Apply Now</Link><div className="promo-leaves">*</div></aside></section><div className="agri-home-all-products"><Link className="agri-primary-button" href="/products">Browse All Products</Link></div></div>
-    <section className="agri-why"><div className="agri-container agri-why-inner"><div><h2>Why Choose<br/>Agri-<em>One</em>?</h2><p>Your Trusted Agriculture Partner</p></div><div className="agri-benefit"><b>⬟</b><span>Verified<br/>Suppliers</span></div><div className="agri-benefit"><b>◆</b><span>Competitive<br/>Prices</span></div><div className="agri-benefit"><b>▰</b><span>Fast Delivery<br/>Across India</span></div><div className="agri-benefit"><b>☏</b><span>Expert<br/>Support</span></div></div></section>
-    <section className="agri-container agri-roles-section"><SectionHeading icon="♟" title="For Everyone — One Platform"/><div className="agri-role-cards"><Link href="/farmer" className="agri-role-card role-farmer"><span>👨🏽‍🌾</span><div><strong>Farmer Dashboard</strong><small>Buy products, get advice,<br/>track orders</small><b>Explore →</b></div></Link><Link href="/retailer" className="agri-role-card role-retailer"><span>🧑🏽‍💼</span><div><strong>Retailer Dashboard</strong><small>Manage stock &amp; orders,<br/>get best price</small><b>Explore →</b></div></Link><Link href="/supplier" className="agri-role-card role-supplier"><span>👨🏻‍🌾</span><div><strong>Supplier Dashboard</strong><small>List products, manage<br/>inventory</small><b>Explore →</b></div></Link><Link href="/admin" className="agri-role-card role-admin"><span>📊</span><div><strong>Admin Dashboard</strong><small>Manage business &amp;<br/>get reports</small><b>Explore →</b></div></Link></div></section>
+    <section className="agri-hero"><div className="agri-hero-carousel" role="region" aria-roledescription="carousel" aria-label="Agri-One featured banners"><div className="agri-hero-track" style={{ transform: `translateX(-${activeHeroSlide * 100}%)` }}>{heroBanners.map((banner, index) => <div className={`agri-hero-slide ${activeHeroSlide === index ? "is-active" : ""}`} key={banner.id} aria-hidden={activeHeroSlide !== index}><Link className="agri-hero-banner" href="/products" tabIndex={activeHeroSlide === index ? 0 : -1} aria-label={`Shop products from banner ${index + 1}`}><Image src={banner.src} alt={banner.alt} width={1600} height={500} priority={index === 0} unoptimized={!banner.src.startsWith("/")} /></Link></div>)}</div>{heroBanners.length > 1 && <><button className="agri-carousel-arrow agri-carousel-prev" type="button" aria-label="Previous banner" onClick={() => moveHero(-1)}>&#8249;</button><button className="agri-carousel-arrow agri-carousel-next" type="button" aria-label="Next banner" onClick={() => moveHero(1)}>&#8250;</button><div className="agri-carousel-dots" aria-label="Choose a banner">{heroBanners.map((banner, index) => <button key={banner.id} type="button" className={activeHeroSlide === index ? "is-active" : ""} aria-label={`Show banner ${index + 1}`} aria-current={activeHeroSlide === index ? "true" : undefined} onClick={() => setHeroSlide(index)} />)}</div></>}</div></section>
+    <div className="agri-container agri-home-content">{catalogError && <div className="agri-empty" role="alert">Live products could not load. Check the API connection and refresh the page. ({catalogError})</div>}<section className="agri-home-section agri-home-category-section"><div className="agri-home-category-heading"><SectionHeading icon="🌿" title="Shop By Category" href="/categories" action="View All Categories"/><Link className="agri-category-all-products" href="/products">All Products <b>→</b></Link></div><div className="agri-category-feature-grid">{homeCategories.map((category) => { const image = homeCategoryImages[category.slug] ? (homeCategoryImages[category.slug].startsWith("http") ? homeCategoryImages[category.slug] : `${API_ORIGIN()}${homeCategoryImages[category.slug]}`) : category.image; return <Link className="agri-category-feature-card" href={`/products?category=${category.slug}`} key={category.slug}><span className="agri-category-feature-art">{image ? <Image src={image} alt={category.alt} width={200} height={170} sizes="(max-width: 760px) 42vw, 200px" unoptimized={image.startsWith("http")}/> : <span aria-hidden="true">🚜</span>}</span><span className="agri-category-feature-copy"><span className="agri-category-bengali" lang="bn">{category.bengali}</span><strong>{category.name}</strong><small>{category.description}</small><span className="agri-category-view-all">View All <b>→</b></span></span></Link>; })}</div></section>
+    {(primaryHomeProducts.length > 0 || secondaryFeaturedRows.length > 0) && <div className="agri-home-feature-layout"><div className="agri-home-feature-main">{primaryHomeProducts.length > 0 && <HomeProductRow title={primaryHomeTitle} products={primaryHomeProducts} onAdded={added}/>}{secondaryFeaturedRows.map((row) => <HomeProductRow key={row.key} title={row.title} products={row.products} onAdded={added}/>)}{primaryFeaturedRow && topSelling?.enabled && <HomeProductRow title={topSelling.title} products={topSelling.products} onAdded={added}/>}</div><HomeSidebar categories={homeCategories} promotions={promotions}/></div>}<section className="agri-home-section agri-home-brand-section"><SectionHeading icon="" title="Shop by Trusted Brand" href="/brands" action="View All Brands"/><div className="agri-home-brand-grid">{homeBrands.slice(0, 10).map((brand) => { const logo = brand.imageUrl ? (brand.imageUrl.startsWith("http") ? brand.imageUrl : `${API_ORIGIN()}${brand.imageUrl}`) : ""; return <Link className="agri-home-brand-card" href={`/products?search=${encodeURIComponent(brand.name)}`} key={brand.id}><span className={logo ? "has-image" : ""}>{logo ? <Image src={logo} alt={`${brand.name} logo`} width={72} height={72} unoptimized/> : brand.name.slice(0, 1)}</span><div><strong>{brand.name}</strong>{brand.description && <small>{brand.description}</small>}</div></Link>; })}</div></section><section className="agri-home-section agri-home-products"><SectionHeading icon="" title="New Arrivals" href="/products" action="Explore All"/><div className="agri-product-grid">{latestProducts.map((product) => <ProductCard key={`new-${product.id}`} product={product} onAdded={added}/>)}</div></section><section className="agri-home-wholesale-section"><aside className="agri-wholesale-promo"><div className="agri-wholesale-copy"><span>FOR RETAILERS &amp; DEALERS</span><h3>Get <em>Wholesale<br/>Price</em></h3><p>Better margins for your business.</p><Link href="/retailer">Apply Now</Link></div><div className="agri-wholesale-map-panel"><div className="agri-wholesale-map-heading"><div><span>AGRI-ONE SERVICE AREA</span><strong>Cooch Behar &amp; Alipurduar</strong></div><a href={"https://www.google.com/maps/search/?api=1&query=Cooch+Behar%2C+West+Bengal"} target="_blank" rel="noreferrer">Open map ↗</a></div><iframe title="Agri-One service area map near Cooch Behar, West Bengal" src={"https://www.google.com/maps?q=Cooch+Behar%2C+West+Bengal&output=embed"} loading="lazy" referrerPolicy="no-referrer-when-downgrade"/></div></aside></section><div className="agri-home-all-products"><Link className="agri-primary-button" href="/products">Browse All Products</Link></div></div>
+    <section className="agri-why agri-why-redesigned"><div className="agri-container"><div className="agri-why-header"><span>WHY AGRI-ONE</span><h2>Built around your <em>agriculture business</em></h2><p>Trusted products, dependable suppliers and support that helps your business grow.</p></div><div className="agri-why-grid"><article><span className="agri-why-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg></span><h3>Verified suppliers</h3><p>Find approved businesses and reliable agricultural products.</p></article><article><span className="agri-why-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="M4.5 7.8 12 12l7.5-4.2M12 12v8.5"/><path d="M8.5 5 16 9.3"/></svg></span><h3>Competitive prices</h3><p>Compare product options and wholesale sources in one place.</p></article><article><span className="agri-why-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v12H3zM14 10h4l3 3v5h-7"/><circle cx="7.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/><path d="M17 10v3h4"/></svg></span><h3>Reliable delivery</h3><p>Follow order updates and get products delivered with care.</p></article><article><span className="agri-why-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><path d="M4 13h3v6H6a2 2 0 0 1-2-2v-4ZM20 13h-3v6h1a2 2 0 0 0 2-2v-4ZM17 19c-1 2-3 2-5 2"/></svg></span><h3>Local business support</h3><p>Get help from a team that understands your agriculture business.</p></article></div></div></section>
+    <section className="agri-container agri-community-counts" aria-label="Our community"><div className="agri-community-counts-heading"><span>GROWING TOGETHER</span><h3>Our community</h3></div><div className="agri-community-counts-grid"><article><strong><AnimatedCommunityCount value={communityStats.farmers} showPlus/></strong><span>Farmers with us</span></article><article><strong><AnimatedCommunityCount value={communityStats.retailers} showPlus/></strong><span>Retailers with us</span></article><article><strong><AnimatedCommunityCount value={communityStats.suppliers} showPlus/></strong><span>Suppliers with us</span></article></div></section>
   </main>{toast && <div className="agri-toast" role="status">✓ {toast}</div>}</AgriSite>;
 }
 
@@ -214,20 +416,21 @@ export function ProductsListingPage({ initialCategory = "All Products", initialS
   const [toast, setToast] = useState("");
   const [catalogProducts, setCatalogProducts] = useState<MarketplaceProduct[] | null>(null);
   const [catalogCategories, setCatalogCategories] = useState<CatalogCategory[]>([]);
+  const [catalogError, setCatalogError] = useState("");
   useEffect(() => {
     const categorySlug = category === "All Products" ? undefined : category.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     let active = true;
     const controller = new AbortController();
     const load = () => {
-      void fetchCatalogProducts({ category: categorySlug, search, signal: controller.signal }).then((items) => { if (active) { setCatalogProducts(items); syncCartProductSnapshots(items, !categorySlug && !search.trim()); } }).catch(() => { if (active) setCatalogProducts(null); });
-      void fetchCatalogCategories(controller.signal).then((items) => { if (active) setCatalogCategories(items); }).catch(() => undefined);
+      void fetchCatalogProducts({ category: categorySlug, search, signal: controller.signal }).then((items) => { if (active) { setCatalogProducts(items); setCatalogError(""); syncCartProductSnapshots(items, !categorySlug && !search.trim()); } }).catch((error) => { if (active && error instanceof Error && error.name !== "AbortError") { setCatalogProducts([]); setCatalogError(error.message); } });
+      void fetchCatalogCategories(controller.signal).then((items) => { if (active) setCatalogCategories(items); }).catch(() => { if (active) setCatalogCategories([]); });
     };
     load();
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 30_000);
     window.addEventListener("focus", load);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
   }, [category, search]);
-  const sourceProducts = catalogProducts ?? marketplaceProducts;
+  const sourceProducts = catalogProducts ?? EMPTY_MARKETPLACE_PRODUCTS;
   const visible = useMemo(() => {
     const categorySlug = category.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     const rows = sourceProducts.filter((product) => (category === "All Products" || product.category.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === categorySlug) && product.price <= priceLimit && `${product.name} ${product.brand} ${product.category}`.toLowerCase().includes(search.toLowerCase()));
@@ -238,24 +441,52 @@ export function ProductsListingPage({ initialCategory = "All Products", initialS
   const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
   const paged = visible.slice((page - 1) * pageSize, page * pageSize);
-  const categoryNames = catalogCategories.length ? catalogCategories.map((item) => item.name) : marketplaceCategories.filter((item) => item.name !== "All Products").map((item) => item.name);
-  return <AgriSite><main className="agri-container agri-listing-page"><PageBanner title="Our Products" subtitle="Premium quality agricultural products for every farm"/><div className="agri-listing-layout"><aside className="agri-filter-panel"><h3>Categories</h3>{["All Products", ...categoryNames].map((name) => <button key={name} className={(category === "All Products" ? name === "All Products" : category.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")) ? "is-active" : ""} onClick={() => { setCategory(name); setPage(1); }}><span>◉</span>{name}</button>)}<hr/><h3>Price up to {formatRupees(priceLimit)}</h3><input type="range" min="100" max="2500" step="50" value={priceLimit} onChange={(event) => { setPriceLimit(Number(event.target.value)); setPage(1); }}/><div className="agri-price-range"><span>₹100</span><span>₹2,500+</span></div></aside><section className="agri-listing-results"><div className="agri-listing-toolbar"><label>⌕ <input placeholder="Search products..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }}/></label><span>{visible.length} products</span><select aria-label="Sort products" value={sort} onChange={(event) => setSort(event.target.value)}><option>Popular</option><option>Price: Low to High</option><option>Price: High to Low</option></select></div><div className="agri-product-grid">{paged.map((product) => <ProductCard key={product.id} product={product} onAdded={() => { setToast("Added to your cart"); window.setTimeout(() => setToast(""), 1600); }}/>)}</div>{visible.length === 0 && <div className="agri-empty">No products found. Try another search or category.</div>}<div className="agri-pagination"><button disabled={page === 1} onClick={() => setPage(Math.max(1, page - 1))}>&#8249;</button>{Array.from({ length: pageCount }, (_, index) => <button key={index + 1} className={page === index + 1 ? "is-current" : ""} onClick={() => setPage(index + 1)}>{index + 1}</button>)}<button disabled={page === pageCount} onClick={() => setPage(Math.min(pageCount, page + 1))}>&#8250;</button></div></section></div></main>{toast && <div className="agri-toast">✓ {toast}</div>}</AgriSite>;
+  const categoryNames = catalogCategories.map((item) => item.name);
+  return <AgriSite><main className="agri-container agri-listing-page"><PageBanner title="Our Products" subtitle="Premium quality agricultural products for every farm"/><div className="agri-listing-layout"><aside className="agri-filter-panel"><h3>Categories</h3>{["All Products", ...categoryNames].map((name) => <button key={name} className={(category === "All Products" ? name === "All Products" : category.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")) ? "is-active" : ""} onClick={() => { setCategory(name); setPage(1); }}><span>◉</span>{name}</button>)}<hr/><h3>Price up to {formatRupees(priceLimit)}</h3><input type="range" min="100" max="2500" step="50" value={priceLimit} onChange={(event) => { setPriceLimit(Number(event.target.value)); setPage(1); }}/><div className="agri-price-range"><span>₹100</span><span>₹2,500+</span></div></aside><section className="agri-listing-results"><div className="agri-listing-toolbar"><label>⌕ <input placeholder="Search products..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }}/></label><span>{visible.length} products</span><select aria-label="Sort products" value={sort} onChange={(event) => setSort(event.target.value)}><option>Popular</option><option>Price: Low to High</option><option>Price: High to Low</option></select></div>{catalogError && <div className="agri-empty" role="alert">Live catalogue could not load. Refresh the page after the API reconnects. ({catalogError})</div>}{catalogProducts === null && <div className="admin-loading">Loading live products...</div>}<div className="agri-product-grid">{paged.map((product) => <ProductCard key={product.id} product={product} onAdded={() => { setToast("Added to your cart"); window.setTimeout(() => setToast(""), 1600); }}/>)}</div>{catalogProducts !== null && !catalogError && visible.length === 0 && <div className="agri-empty">No live products found. Try another search or category.</div>}<div className="agri-pagination"><button disabled={page === 1} onClick={() => setPage(Math.max(1, page - 1))}>&#8249;</button>{Array.from({ length: pageCount }, (_, index) => <button key={index + 1} className={page === index + 1 ? "is-current" : ""} onClick={() => setPage(index + 1)}>{index + 1}</button>)}<button disabled={page === pageCount} onClick={() => setPage(Math.min(pageCount, page + 1))}>&#8250;</button></div></section></div></main>{toast && <div className="agri-toast">✓ {toast}</div>}</AgriSite>;
 }
 
 export function CategoriesLandingPage() {
-  const [liveCategories, setLiveCategories] = useState<CatalogCategory[] | null>(null);
+  const [liveCategories, setLiveCategories] = useState<CatalogCategory[]>([]);
+  const [categoryProducts, setCategoryProducts] = useState<MarketplaceProduct[]>([]);
+  const [homeCategoryImages, setHomeCategoryImages] = useState<Record<string, string>>({});
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const load = () => { void fetchCatalogCategories(controller.signal).then((items) => { if (active) setLiveCategories(items); }).catch(() => undefined); };
+    const load = () => {
+      void fetchCatalogCategories(controller.signal).then((items) => { if (active) setLiveCategories(items); }).catch(() => { if (active) setLiveCategories([]); });
+      void fetchCatalogProducts({ signal: controller.signal }).then((items) => { if (active) setCategoryProducts(items); }).catch(() => { if (active) setCategoryProducts([]); });
+      void fetch(`${API_BASE()}/catalog/home-category-cards`, { signal: controller.signal, cache: "no-store" }).then((response) => response.ok ? response.json() as Promise<Record<string, string>> : {}).then((items) => { if (active) setHomeCategoryImages(items); }).catch(() => { if (active) setHomeCategoryImages({}); });
+    };
     load();
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 30_000);
     window.addEventListener("focus", load);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
   }, []);
-  const fallback = [...marketplaceCategories.filter((item) => item.name !== "All Products"), { name: "Soil Care", icon: "🪴", tone: "mint" }, { name: "Plant Nutrition", icon: "🧪", tone: "peach" }];
-  const categories = [...(liveCategories?.map((category) => ({ name: category.name, slug: category.slug, icon: marketplaceCategories.find((item) => item.name.toLowerCase() === category.name.toLowerCase())?.icon ?? "🌱", tone: marketplaceCategories.find((item) => item.name.toLowerCase() === category.name.toLowerCase())?.tone ?? "mint" })) ?? fallback.map((item) => ({ ...item, slug: item.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") }))), { name: "All Products", slug: "", icon: "▦", tone: "sky" }];
-  return <AgriSite><main className="agri-container"><PageBanner title="Categories" subtitle="Find the right products for your farm" variant="category"/><section className="agri-category-page"><aside><h3>All Categories</h3>{categories.map((item) => <Link key={item.slug || item.name} href={!item.slug ? "/products" : `/products?category=${encodeURIComponent(item.slug)}`}>◉ &nbsp;{item.name}</Link>)}</aside><div><div className="agri-category-grid">{categories.map((item) => <Link className={`agri-category-large tone-${item.tone}`} key={item.slug || item.name} href={!item.slug ? "/products" : `/products?category=${encodeURIComponent(item.slug)}`}><span>{item.icon}</span><strong>{item.name}</strong><small>Explore products →</small></Link>)}</div><div className="agri-smart-banner"><span>🍃</span><strong>Smart Farming for a Better Tomorrow</strong><Link href="/products">Shop Now →</Link></div></div></section></main></AgriSite>;
+  const normalizeCategory = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const categories = [...liveCategories.map((category) => {
+    const match = marketplaceCategories.find((item) => item.name.toLowerCase() === category.name.toLowerCase());
+    const uploadedImage = homeCategoryImages[category.slug];
+    const categoryCardImage = uploadedImage ? (uploadedImage.startsWith("http") ? uploadedImage : `${API_ORIGIN()}${uploadedImage}`) : "";
+    const matchesCategory = (product: MarketplaceProduct) => normalizeCategory(product.category) === category.slug;
+    const productImage = categoryProducts.find((product) => matchesCategory(product) && product.images?.length)?.images?.[0] ?? categoryProducts.find((product) => matchesCategory(product) && product.image)?.image ?? "";
+    return { name: category.name, slug: category.slug, icon: match?.icon ?? "🌱", tone: match?.tone ?? "mint", image: categoryCardImage || productImage };
+  }), { name: "All Products", slug: "", icon: "▦", tone: "sky", image: "" }];
+  return <AgriSite><main className="agri-container"><PageBanner title="Categories" subtitle="Find the right products for your farm" variant="category"/><section className="agri-category-page"><aside><h3>All Categories</h3>{categories.map((item) => <Link key={item.slug || item.name} href={!item.slug ? "/products" : `/products?category=${encodeURIComponent(item.slug)}`}>◉ &nbsp;{item.name}</Link>)}</aside><div><div className="agri-category-grid">{categories.map((item) => <Link className={`agri-category-large tone-${item.tone}`} key={item.slug || item.name} href={!item.slug ? "/products" : `/products?category=${encodeURIComponent(item.slug)}`}><span className={item.image ? "agri-category-card-image" : ""}>{item.image ? <Image src={item.image} alt={`${item.name} products`} width={110} height={84} sizes="(max-width: 760px) 40vw, 110px" unoptimized={item.image.startsWith("http")}/> : item.icon}</span><strong>{item.name}</strong><small>Explore products →</small></Link>)}</div><div className="agri-smart-banner"><span>🍃</span><strong>Smart Farming for a Better Tomorrow</strong><Link href="/products">Shop Now →</Link></div></div></section></main></AgriSite>;
+}
+
+export function BrandsLandingPage() {
+  const [brands, setBrands] = useState<CatalogBrand[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const load = () => { void fetchCatalogBrands(controller.signal).then((items) => { if (active) { setBrands(items); setError(""); } }).catch((cause) => { if (active && cause instanceof Error && cause.name !== "AbortError") { setBrands([]); setError(cause.message); } }); };
+    load();
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 30_000);
+    window.addEventListener("focus", load);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
+  }, []);
+  return <AgriSite><main className="agri-container"><PageBanner title="Trusted Brands" subtitle="Live brands from the Agri-One catalogue" variant="brands"/>{error && <div className="agri-empty" role="alert">Live brands could not load. Refresh the page after the API reconnects. ({error})</div>}{brands.length ? <section className="agri-home-section"><div className="agri-home-brand-grid">{brands.map((brand) => { const logo = brand.imageUrl ? (brand.imageUrl.startsWith("http") ? brand.imageUrl : `${API_ORIGIN()}${brand.imageUrl}`) : ""; return <Link className="agri-home-brand-card" href={`/products?search=${encodeURIComponent(brand.name)}`} key={brand.id}><span className={logo ? "has-image" : ""}>{logo ? <Image src={logo} alt={`${brand.name} logo`} width={72} height={72} unoptimized/> : brand.name.slice(0, 1)}</span><div><strong>{brand.name}</strong>{brand.description && <small>{brand.description}</small>}</div></Link>; })}</div></section> : !error && <div className="agri-empty">No active brands are in the live catalogue yet.</div>}</main></AgriSite>;
 }
 
 function PageBanner({ title, subtitle, variant = "products" }: { title: string; subtitle: string; variant?: string }) {
@@ -264,26 +495,37 @@ function PageBanner({ title, subtitle, variant = "products" }: { title: string; 
 
 export function ProductDetailsPage({ slug }: { slug: string }) {
   const router = useRouter();
-  const fallbackProduct = marketplaceProducts.find((item) => item.slug === slug) ?? marketplaceProducts[0];
   const [catalogProduct, setCatalogProduct] = useState<MarketplaceProduct | null>(null);
+  const [relatedProducts, setRelatedProducts] = useState<MarketplaceProduct[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState("");
   const [catalogUnavailable, setCatalogUnavailable] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const load = () => { void fetchCatalogProduct(slug, controller.signal).then((product) => { if (active) { setCatalogProduct(product); setCatalogUnavailable(false); syncCartProductSnapshots([product]); } }).catch((error: unknown) => { if (active) { setCatalogProduct(null); const unavailable = error instanceof Error && error.message.includes("(404)"); setCatalogUnavailable(unavailable); if (unavailable) removeUnavailableCartProduct(slug, fallbackProduct.slug === slug ? fallbackProduct : undefined); } }); };
+    const load = () => {
+      setCatalogLoading(true);
+      setCatalogError("");
+      setCatalogUnavailable(false);
+      void fetchCatalogProduct(slug, controller.signal).then((product) => { if (active) { setCatalogProduct(product); setCatalogUnavailable(false); setCatalogLoading(false); syncCartProductSnapshots([product]); } }).catch((error: unknown) => { if (active && error instanceof Error && error.name !== "AbortError") { setCatalogProduct(null); setCatalogLoading(false); const unavailable = error.message.includes("(404)"); setCatalogUnavailable(unavailable); if (unavailable) removeUnavailableCartProduct(slug); else setCatalogError(error.message); } });
+      void fetchCatalogProducts({ signal: controller.signal }).then((items) => { if (active) setRelatedProducts(items.filter((item) => item.slug !== slug).slice(0, 4)); }).catch(() => { if (active) setRelatedProducts([]); });
+    };
     load();
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 30_000);
     window.addEventListener("focus", load);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
-  }, [slug, fallbackProduct]);
+  }, [slug, retryCount]);
   const [quantity, setQuantity] = useState(1);
   const [tab, setTab] = useState("Description");
   const [toast, setToast] = useState("");
+  if (catalogLoading) return <AgriSite><main className="agri-container agri-details-page"><div className="admin-loading">Loading live product details...</div></main></AgriSite>;
   if (catalogUnavailable) return <AgriSite><main className="agri-container agri-details-page"><div className="agri-empty"><h1>Product unavailable</h1><p>This product is no longer available in the Agri-One catalogue.</p><Link className="agri-primary-button" href="/products">Browse products</Link></div></main></AgriSite>;
-  const product = catalogProduct ?? fallbackProduct;
+  if (catalogError || !catalogProduct) return <AgriSite><main className="agri-container agri-details-page"><div className="agri-empty" role="alert"><h1>Product details are unavailable</h1><p>{catalogError || "This product could not be loaded from the live catalogue."}</p><button className="agri-outline-button" onClick={() => setRetryCount((value) => value + 1)}>Retry</button></div></main></AgriSite>;
+  const product = catalogProduct;
   const outOfStock = ["out of stock", "unavailable"].includes(product.badge.toLowerCase());
   const buy = () => { if (outOfStock) return; addCartItem(product.id, quantity, product); router.push("/cart"); };
-  return <AgriSite><main className="agri-container agri-details-page"><div className="agri-breadcrumb"><Link href="/">Home</Link> › <Link href="/products">Products</Link> › {product.name}</div><section className="agri-detail-card"><div className="agri-detail-visual"><ProductArt product={product}/><div className="agri-detail-thumbs">{[product, marketplaceProducts[0], marketplaceProducts[3]].map((image, i) => <button key={`${image.id}-${i}`} onClick={() => setToast("Product image selected")}><ProductArt product={image} compact/></button>)}</div></div><div className="agri-detail-copy"><span className="agri-product-badge">{product.badge}</span><h1>{product.name}</h1><div className="agri-rating"><span>★</span> {product.rating} <small>({product.reviews} reviews)</small></div><div className="agri-detail-price"><strong>{formatRupees(product.price)} <small>/ {product.pack.split(" ").slice(-1)}</small></strong><del>{formatRupees(product.mrp)}</del><b>{Math.round((1 - product.price / product.mrp) * 100)}% OFF</b></div><p className={outOfStock ? "agri-stock is-out-of-stock" : "agri-stock"}>? &nbsp;{outOfStock ? "Out of stock" : "In Stock"}<small>{outOfStock ? "Currently unavailable" : "Ready to ship"}</small></p><p className="agri-detail-description">{product.description}</p><div className="agri-quantity"><span>Quantity</span><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div><button className="agri-primary-button agri-detail-add" disabled={outOfStock} onClick={() => { if (outOfStock) return; addCartItem(product.id, quantity, product); setToast("Added to your cart"); window.setTimeout(() => setToast(""), 1600); }}>{outOfStock ? "Out of stock" : "Add to Cart"}</button><button className="agri-outline-button agri-buy-button" disabled={outOfStock} onClick={buy}>▣ &nbsp; Buy Now</button><div className="agri-detail-promises"><span>♧ &nbsp;100% Original Product</span><span>▰ &nbsp;Fast Delivery</span><span>↺ &nbsp;Easy Return</span></div></div></section><section className="agri-product-tabs"><div className="agri-tab-buttons">{["Description", "Specifications", "Reviews"].map((name) => <button className={tab === name ? "is-selected" : ""} key={name} onClick={() => setTab(name)}>{name}</button>)}</div><div className="agri-tab-content">{tab === "Description" ? <p>{product.description} Agri-One sources products from verified sellers for a more confident shopping experience.</p> : tab === "Specifications" ? <div className="agri-spec-table"><span>Brand</span><b>{product.brand}</b><span>Pack size</span><b>{product.pack}</b><span>Category</span><b>{product.category}</b><span>Availability</span><b>{outOfStock ? "Out of stock" : "In stock"}</b></div> : <p>Rated {product.rating} out of 5 by {product.reviews} shoppers. Customer reviews will appear here.</p>}</div><div className="agri-field-photo"/></section><section className="agri-home-section"><SectionHeading icon="🌱" title="You May Also Like" href="/products"/><div className="agri-product-grid agri-related-grid">{marketplaceProducts.filter((item) => item.id !== product.id).slice(0, 4).map((item) => <ProductCard key={item.id} product={item}/>)}</div></section></main>{toast && <div className="agri-toast">✓ {toast}</div>}</AgriSite>;
+  return <AgriSite><main className="agri-container agri-details-page"><div className="agri-breadcrumb"><Link href="/">Home</Link> › <Link href="/products">Products</Link> › {product.name}</div><section className="agri-detail-card"><div className="agri-detail-visual"><ProductArt product={product}/></div><div className="agri-detail-copy"><span className="agri-product-badge">{product.badge}</span><h1>{product.name}</h1><div className="agri-rating"><span>★</span> {product.rating} <small>({product.reviews} reviews)</small></div><div className="agri-detail-price"><strong>{formatRupees(product.price)} <small>/ {product.pack.split(" ").slice(-1)}</small></strong><del>{formatRupees(product.mrp)}</del><b>{Math.round((1 - product.price / product.mrp) * 100)}% OFF</b></div><p className={outOfStock ? "agri-stock is-out-of-stock" : "agri-stock"}>? &nbsp;{outOfStock ? "Out of stock" : "In Stock"}<small>{outOfStock ? "Currently unavailable" : "Ready to ship"}</small></p><p className="agri-detail-description">{product.description}</p><div className="agri-quantity"><span>Quantity</span><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div><button className="agri-primary-button agri-detail-add" disabled={outOfStock} onClick={() => { if (outOfStock) return; addCartItem(product.id, quantity, product); setToast("Added to your cart"); window.setTimeout(() => setToast(""), 1600); }}>{outOfStock ? "Out of stock" : "Add to Cart"}</button><button className="agri-outline-button agri-buy-button" disabled={outOfStock} onClick={buy}>▣ &nbsp; Buy Now</button><div className="agri-detail-promises"><span>♧ &nbsp;100% Original Product</span><span>▰ &nbsp;Fast Delivery</span><span>↺ &nbsp;Easy Return</span></div></div></section><section className="agri-product-tabs"><div className="agri-tab-buttons">{["Description", "Specifications", "Reviews"].map((name) => <button className={tab === name ? "is-selected" : ""} key={name} onClick={() => setTab(name)}>{name}</button>)}</div><div className="agri-tab-content">{tab === "Description" ? <p>{product.description} Agri-One sources products from verified sellers for a more confident shopping experience.</p> : tab === "Specifications" ? <div className="agri-spec-table"><span>Brand</span><b>{product.brand}</b><span>Pack size</span><b>{product.pack}</b><span>Category</span><b>{product.category}</b><span>Availability</span><b>{outOfStock ? "Out of stock" : "In stock"}</b></div> : <p>Rated {product.rating} out of 5 by {product.reviews} shoppers. Customer reviews will appear here.</p>}</div><div className="agri-field-photo"/></section><section className="agri-home-section"><SectionHeading icon="🌱" title="You May Also Like" href="/products"/><div className="agri-product-grid agri-related-grid">{relatedProducts.slice(0, 4).map((item) => <ProductCard key={item.id} product={item}/>)}</div></section></main>{toast && <div className="agri-toast">✓ {toast}</div>}</AgriSite>;
 }
 
 export function CartPage() {
@@ -328,7 +570,7 @@ export function CheckoutPage() {
     orderAttempt.current = attempt;
     setBusy(true);
     try {
-      const response = await fetch(`${API_BASE}/orders/checkout`, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "Idempotency-Key": attempt.key }, body: JSON.stringify(payload) });
+      const response = await fetch(`${API_BASE()}/orders/checkout`, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "Idempotency-Key": attempt.key }, body: JSON.stringify(payload) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(Array.isArray(result.message) ? result.message.join(" ") : result.message ?? `Checkout failed (${response.status})`);
       setPlaced(result.orderNumber);
@@ -339,11 +581,12 @@ export function CheckoutPage() {
     finally { setBusy(false); }
   };
 
-  return <AgriSite><main className="agri-container agri-checkout-page"><div className="agri-breadcrumb"><Link href="/">Home</Link> › <Link href="/cart">Cart</Link> › Checkout</div><h1>{placed ? "Order Confirmed" : "Checkout"}</h1>{placed ? <section className="agri-order-success"><span>✓</span><h2>Thank you for your order!</h2><p>Order <strong>{placed}</strong> has been placed in your Agri-One account.</p><p>Order total: {formatRupees(placedTotal)}. Payment processing must be completed separately.</p><Link className="agri-primary-button" href="/products">Continue Shopping →</Link></section> : <form className="agri-checkout-layout" onSubmit={placeOrder}><div className="agri-checkout-main"><section className="agri-checkout-panel"><div className="agri-panel-title"><h2>Delivery Address</h2></div><div className="agri-checkout-fields"><label>Full Name<input id="delivery-name" required minLength={2} maxLength={120} autoComplete="name" value={deliveryName} onChange={(event) => setDeliveryName(event.target.value)}/></label><label>Phone Number<input required type="tel" autoComplete="tel" placeholder="+91 98765 43210" value={deliveryPhone} onChange={(event) => setDeliveryPhone(event.target.value)}/></label><label>Address<textarea required minLength={8} maxLength={300} autoComplete="street-address" value={deliveryAddress} onChange={(event) => setDeliveryAddress(event.target.value)}/></label><label>Area or locality<input required maxLength={100} autoComplete="address-level3" value={deliveryArea} onChange={(event) => setDeliveryArea(event.target.value)}/></label><label>District<input required maxLength={100} autoComplete="address-level2" value={deliveryDistrict} onChange={(event) => setDeliveryDistrict(event.target.value)}/></label><label>PIN Code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" value={deliveryPinCode} onChange={(event) => setDeliveryPinCode(event.target.value)}/></label></div></section><section className="agri-checkout-panel"><h2>Payment</h2><p>Payment collection is not connected yet. Your order will be recorded in the shared system and payment can be arranged with Agri-One.</p></section>{!token && <section className="agri-checkout-panel"><p>Sign in with an approved retailer account to continue.</p><Link className="agri-primary-button" href="/login?next=%2Fcheckout">Sign in to checkout</Link></section>}{error && <div className="admin-error" role="alert">{error}</div>}</div><aside className="agri-order-summary"><h2>Order Summary</h2>{items.map(({ line, product }) => <div className="agri-checkout-item" key={line.id}><ProductArt product={product} compact/><span>{product.name}<small>Qty: {line.quantity}</small></span><b>{formatRupees(product.price * line.quantity)}</b></div>)}{items.length === 0 && <p>Your cart is empty. <Link href="/products">Browse products</Link></p>}<div><span>Items subtotal</span><b>{formatRupees(subtotal)}</b></div><div><span>Tax &amp; delivery</span><b>Calculated by Agri-One</b></div><hr/><div className="agri-summary-total"><strong>Final total</strong><strong>Confirmed after checkout</strong></div><button className="agri-primary-button" disabled={!items.length || busy || !token}>{busy ? "Placing order…" : "Place Order"}</button><small>Stock, price and service area are checked against the live backend.</small></aside></form>}</main></AgriSite>;
+  return <AgriSite><main className="agri-container agri-checkout-page"><div className="agri-breadcrumb"><Link href="/">Home</Link> › <Link href="/cart">Cart</Link> › Checkout</div><h1>{placed ? "Order Confirmed" : "Checkout"}</h1>{placed ? <section className="agri-order-success"><span>✓</span><h2>Thank you for your order!</h2><p>Order <strong>{placed}</strong> has been placed in your Agri-One account.</p><p>Order total: {formatRupees(placedTotal)}. Payment processing must be completed separately.</p><Link className="agri-primary-button" href="/products">Continue Shopping →</Link></section> : <form className="agri-checkout-layout" onSubmit={placeOrder}><div className="agri-checkout-main"><section className="agri-checkout-panel"><div className="agri-panel-title"><h2>Delivery Address</h2></div><div className="agri-checkout-fields"><label>Full Name<input id="delivery-name" required minLength={2} maxLength={120} autoComplete="name" value={deliveryName} onChange={(event) => setDeliveryName(event.target.value)}/></label><label>Phone Number<input required type="tel" autoComplete="tel" placeholder="+91 98765 43210" value={deliveryPhone} onChange={(event) => setDeliveryPhone(event.target.value)}/></label><label>Address<textarea required minLength={8} maxLength={300} autoComplete="street-address" value={deliveryAddress} onChange={(event) => setDeliveryAddress(event.target.value)}/></label><label>Area or locality<input required maxLength={100} autoComplete="address-level3" value={deliveryArea} onChange={(event) => setDeliveryArea(event.target.value)}/></label><label>District<input required maxLength={100} autoComplete="address-level2" value={deliveryDistrict} onChange={(event) => setDeliveryDistrict(event.target.value)}/></label><label>PIN Code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" value={deliveryPinCode} onChange={(event) => setDeliveryPinCode(event.target.value)}/></label></div></section><section className="agri-checkout-panel"><h2>Payment</h2><p>Payment collection is not connected yet. Your order will be recorded in the shared system and payment can be arranged with Agri-One.</p></section>{!token && <section className="agri-checkout-panel"><p>Sign in with an approved retailer account to continue.</p><Link className="agri-primary-button" href="/login?next=%2Fcheckout">Sign in to checkout</Link></section>}{error && <div className="admin-error" role="alert">{error}</div>}</div><aside className="agri-order-summary"><h2>Order Summary</h2>{items.map(({ line, product }) => <div className="agri-checkout-item" key={line.id}><ProductArt product={product} compact/><span>{product.name}<small>Qty: {line.quantity}</small></span><b>{formatRupees(product.price * line.quantity)}</b></div>)}{items.length === 0 && <p>Your cart is empty. <Link href="/products">Browse products</Link></p>}<div><span>Items subtotal</span><b>{formatRupees(subtotal)}</b></div><div><span>Tax &amp; delivery</span><b>Calculated by Agri-One</b></div><hr/><div className="agri-summary-total"><strong>Final total</strong><strong>Confirmed after checkout</strong></div><button className="agri-primary-button" disabled={!items.length || busy || !token}>{busy ? "Placing order…" : "Place Order"}</button><small>Stock and price are checked against the live backend.</small></aside></form>}</main></AgriSite>;
 }
 
 export function AboutLandingPage() {
-  return <AgriSite><main className="agri-container agri-about-page"><PageBanner title="About Agri-One" subtitle="Growing Together for a Greener Tomorrow" variant="about"/><section className="agri-about-intro"><div><span className="agri-eyebrow">OUR STORY</span><h2>Rooted in agriculture.<br/>Built for <em>tomorrow.</em></h2><p>Agri-One is a trusted agriculture marketplace from Cooch Behar, committed to supporting farmers, retailers and suppliers with quality products, fair prices and expert guidance.</p><p>We bring the agricultural community closer by making everyday farm inputs easier to discover and source.</p><Link className="agri-primary-button" href="/products">Explore Products →</Link></div><div className="agri-about-image"><span>🍃</span><b>Growing stronger, together.</b></div></section><section className="agri-about-stats"><div><strong>10K+</strong><span>Farmers</span></div><div><strong>5K+</strong><span>Retailers</span></div><div><strong>500+</strong><span>Suppliers</span></div><div><strong>99%</strong><span>Satisfaction</span></div></section><section className="agri-about-values"><h2>Our commitment to every grower</h2><div><article><b>✓</b><h3>5+ Years of Trust</h3><p>Building lasting relationships across the agricultural community.</p></article><article><b>♧</b><h3>Pan-India Support</h3><p>Helping people find the products and support they need.</p></article><article><b>◆</b><h3>Quality First</h3><p>Connecting buyers to trusted suppliers and genuine products.</p></article></div></section></main></AgriSite>;
+  const communityStats = useCommunityStats();
+  return <AgriSite><main className="agri-container agri-about-page"><PageBanner title="About Agri-One" subtitle="Growing Together for a Greener Tomorrow" variant="about"/><section className="agri-about-intro"><div><span className="agri-eyebrow">OUR STORY</span><h2>Rooted in agriculture.<br/>Built for <em>tomorrow.</em></h2><p>Agri-One is a trusted agriculture marketplace from Cooch Behar, committed to supporting farmers, retailers and suppliers with quality products, fair prices and expert guidance.</p><p>We bring the agricultural community closer by making everyday farm inputs easier to discover and source.</p><Link className="agri-primary-button" href="/products">Explore Products →</Link></div><div className="agri-about-image"><span>🍃</span><b>Growing stronger, together.</b></div></section><section className="agri-about-stats"><div><strong><AnimatedCommunityCount value={communityStats.farmers}/></strong><span>Farmers with us</span></div><div><strong><AnimatedCommunityCount value={communityStats.retailers}/></strong><span>Retailers with us</span></div><div><strong><AnimatedCommunityCount value={communityStats.suppliers}/></strong><span>Suppliers with us</span></div></section><section className="agri-current-location" aria-label="Current location"><span className="agri-current-location-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></span><div><strong>Balarampur Bazar</strong><small>Cooch Behar, West Bengal</small></div><iframe className="agri-current-location-map" title="Google Map of Balarampur Bazar, Cooch Behar" src="https://maps.google.com/maps?q=Balarampur%20Bazar%2C%20Cooch%20Behar%2C%20West%20Bengal&z=14&output=embed" loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen/></section><section className="agri-about-values"><h2>Our commitment to every grower</h2><div><article><b>✓</b><h3>5+ Years of Trust</h3><p>Building lasting relationships across the agricultural community.</p></article><article><b>♧</b><h3>Pan-India Support</h3><p>Helping people find the products and support they need.</p></article><article><b>◆</b><h3>Quality First</h3><p>Connecting buyers to trusted suppliers and genuine products.</p></article></div></section></main></AgriSite>;
 }
 
 export function ContactLandingPage() {

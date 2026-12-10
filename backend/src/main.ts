@@ -2,7 +2,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
@@ -28,10 +28,22 @@ async function bootstrap() {
   const config = app.get(ConfigService);
   const jwtSecret = config.getOrThrow<string>('JWT_SECRET');
   if (jwtSecret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters long');
-  app.setGlobalPrefix('api/v1');
-  app.useStaticAssets(join(process.cwd(), 'uploads'), { prefix: '/uploads/' });
-  const frontendOrigins = (config.get<string>('FRONTEND_ORIGINS') ?? 'http://localhost:3000').split(',').map((origin) => origin.trim()).filter(Boolean);
   const isProduction = config.get<string>('NODE_ENV') === 'production';
+  const piiKey = config.get<string>('PII_ENCRYPTION_KEY') ?? '';
+  if (isProduction && !/^[a-f0-9]{64}$/i.test(piiKey)) throw new Error('PII_ENCRYPTION_KEY must be a unique 64-character hexadecimal key in production');
+  if (isProduction && /(replace|change[_ -]?me|example|development)/i.test(jwtSecret)) throw new Error('Replace the example JWT_SECRET before starting in production');
+  const rateLimitHashSecret = config.get<string>('RATE_LIMIT_HASH_SECRET') ?? '';
+  if (isProduction && (rateLimitHashSecret.length < 32 || /(replace|change[_ -]?me|example|development)/i.test(rateLimitHashSecret))) throw new Error('RATE_LIMIT_HASH_SECRET must be unique and at least 32 characters long in production');
+  const trustProxyHops = Number(config.get<string>('TRUST_PROXY_HOPS') ?? '0');
+  if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 5) throw new Error('TRUST_PROXY_HOPS must be an integer from 0 to 5');
+  app.getHttpAdapter().getInstance().set('trust proxy', trustProxyHops);
+  app.setGlobalPrefix('api/v1');
+  app.useStaticAssets(resolve(config.get<string>('UPLOADS_DIR') || join(process.cwd(), 'uploads')), { prefix: '/uploads/' });
+  const frontendOrigins = (config.get<string>('FRONTEND_ORIGINS') ?? 'http://localhost:3000').split(',').map((origin) => origin.trim()).filter(Boolean);
+  if (isProduction && (!frontendOrigins.length || frontendOrigins.some((origin) => {
+    try { const url = new URL(origin); return url.protocol !== 'https:' || url.origin !== origin; }
+    catch { return true; }
+  }))) throw new Error('FRONTEND_ORIGINS must contain exact HTTPS origins in production');
   if (!isProduction) frontendOrigins.push('http://localhost:8081', 'http://127.0.0.1:8081', 'http://localhost:8082', 'http://127.0.0.1:8082');
   const allowedOrigins = new Set(frontendOrigins);
   app.enableCors({
@@ -43,7 +55,7 @@ async function bootstrap() {
   });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, transformOptions: { enableImplicitConversion: true } }));
   const swagger = new DocumentBuilder().setTitle('Agri-One API').setDescription('B2B agriculture marketplace API. Business and catalogue records are scoped by organization.').setVersion('1.0').addBearerAuth().build();
-  SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swagger));
+  if (!isProduction) SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swagger));
   await app.listen(config.get<number>('PORT') ?? 3001);
 }
 

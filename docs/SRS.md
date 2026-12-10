@@ -1,13 +1,13 @@
 # Agri-One Software Requirements Specification
 
-**Status:** Draft for business review (v0.1)  
-**Source:** Agri-One project brief supplied by the business owner  
-**Initial service area:** Cooch Behar and Alipurduar, West Bengal  
+**Status:** Draft for business review (v0.1)
+**Source:** Agri-One project brief supplied by the business owner
+**Product ordering:** Retailers can order to any delivery PIN code; products have no service PIN restrictions.
 **Primary language:** Bengali and English
 
 ## 1. Purpose and scope
 
-Agri-One is a B2B agriculture input marketplace with a second supply channel for products bought and owned by Agri-One. It connects manufacturers, distributors, wholesalers, agricultural retailers, farmers and logistics partners. The first release should support retailer sourcing and order fulfilment in the two launch districts. It must preserve separate operational and financial records for marketplace and Agri-One-owned stock.
+Agri-One is a B2B agriculture input marketplace with a second supply channel for products bought and owned by Agri-One. It connects manufacturers, distributors, wholesalers, agricultural retailers, farmers and logistics partners. Retailers can place orders to any delivery PIN code without a product-level service-area restriction. It must preserve separate operational and financial records for marketplace and Agri-One-owned stock.
 
 The solution is expected to include a public website, retailer mobile application, supplier portal/application, admin web dashboard, and delivery/operations system. This specification describes intended production capabilities. The current repository is only a website prototype and does not yet implement those services.
 
@@ -37,12 +37,12 @@ The solution is expected to include a public website, retailer mobile applicatio
 ### Catalogue, pricing and stock
 
 - **FR-006** Administrators shall manage categories, brands and product master data for fertilizers, seeds, insecticides, fungicides, herbicides, biofertilizers, micronutrients, plant growth products, agricultural equipment and irrigation products.
-- **FR-007** A product shall support multiple supplier offers, including supplier SKU, price, tax classification, pack size, MOQ, quantity slabs, available stock, lead time and supported PIN codes.
+- **FR-007** A product shall support multiple supplier offers, including supplier SKU, price, tax classification, pack size, MOQ, quantity slabs, available stock and lead time. Offers are orderable to any delivery PIN code.
 - **FR-008** Marketplace offers and Agri-One-owned stock offers shall display distinct source labels and use separate accounting paths.
 - **FR-009** Suppliers shall submit new product content for approval before it becomes available to retailers.
 - **FR-010** Authorized users shall maintain multi-warehouse stock and record inventory movements with reason, warehouse and, where applicable, batch and expiry.
 - **FR-011** Retailer-facing price visibility shall follow account verification and any agreed customer-specific terms.
-- **FR-012** Catalogue search shall support category, brand, supplier, source, product text and service area filters.
+- **FR-012** Catalogue search shall support category, brand, supplier, source and product text filters.
 
 ### Cart, order and payment
 
@@ -76,7 +76,7 @@ The solution is expected to include a public website, retailer mobile applicatio
 ## 4. Business rules
 
 1. A listing must identify the legal seller and fulfilment source.
-2. Supplier-specific price, MOQ, stock and serviceability are evaluated per offer; one product may have different values for different suppliers.
+2. Supplier-specific price, MOQ and stock are evaluated per offer; one product may have different values for different suppliers. Delivery PIN code does not restrict ordering.
 3. A mixed cart is represented as one retailer order with separate fulfilment orders. The retailer must see relevant supplier, delivery, fee and payment details before confirming.
 4. Order lines snapshot product name, offer, source, price, quantity, tax, commission rule, seller and delivery terms at purchase time.
 5. Inventory cannot be reduced below available-to-promise by concurrent orders; reservations and movements must be traceable.
@@ -104,7 +104,7 @@ Provider selection remains open. Required integration categories include:
 - Payment gateway and settlement/reconciliation reports.
 - Mobile OTP, SMS and transactional email.
 - Logistics carrier or owned-fleet dispatch and tracking.
-- PIN-code/serviceability and delivery-feasibility data.
+- Delivery address and delivery-feasibility data.
 - Private document storage, malware scanning and invoice/PDF generation.
 - Analytics, monitoring and error reporting.
 
@@ -114,7 +114,7 @@ The API should isolate providers behind adapters and use signed callbacks, repla
 
 - An admin can verify a supplier and retailer and record a review reason.
 - An approved supplier offer and Agri-One-owned offer are both visible with unambiguous source labels.
-- A verified retailer can search/filter offers, see eligible MOQ/pricing, check supported PIN-code delivery and create a mixed-source cart.
+- A verified retailer can search/filter offers, see eligible MOQ/pricing and create a mixed-source cart for any delivery PIN code.
 - Checkout partitions the order by fulfilment owner and prevents overselling under concurrent stock reservations.
 - Each fulfilment party can accept/dispatch its own order and the retailer can see the combined parent order status.
 - Payment/refund and supplier settlement records reconcile to the correct supply model.
@@ -126,7 +126,7 @@ The API should isolate providers behind adapters and use signed callbacks, repla
 
 - Which entity contracts with retailers and suppliers, and who is the seller of record in each model?
 - Who collects customer payment and issues each GST invoice?
-- Which payment provider, shipping providers and initial PIN-code list will be used?
+- Which payment and shipping providers will be used?
 - What are the supplier commission/fee, settlement cycle, return/cancellation and dispute policies?
 - What retailer credit product, if any, is offered and who bears the credit risk?
 - Which products require batch/expiry capture and which licenses/documents are mandatory per seller/category?

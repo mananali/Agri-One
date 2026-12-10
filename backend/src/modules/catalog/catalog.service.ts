@@ -3,12 +3,41 @@ import { FulfillmentSource, InventoryMovementType, ProductStatus, VerificationSt
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { HOME_OFFER_POSTER_SETTING_KEY, readHomeOfferPosters } from '../../common/home-offer-posters';
+import { HOMEPAGE_HERO_BANNERS_SETTING_KEY, readHomepageHeroBannerOverrides } from '../../common/homepage-hero-banners';
 import { MOBILE_HOME_PRODUCT_SECTIONS_SETTING_KEY, readMobileHomeProductSections } from '../../common/mobile-home-product-sections';
 import { AdjustStockDto, CatalogQueryDto, CreateSupplierProductDto } from './catalog.dto';
+
+function packOrder(packSize?: string | null, unit?: string | null) {
+  const amount = Number.parseFloat(packSize ?? '');
+  const normalizedUnit = (unit ?? '').trim().toLowerCase().replace(/\./g, '');
+  const weight = ['mg', 'g', 'gm', 'gram', 'grams', 'kg', 'kilogram', 'kilograms'];
+  const volume = ['ml', 'milliliter', 'milliliters', 'l', 'lt', 'ltr', 'liter', 'litre', 'liters', 'litres'];
+  const weightFactor: Record<string, number> = { mg: 0.001, g: 1, gm: 1, gram: 1, grams: 1, kg: 1000, kilogram: 1000, kilograms: 1000 };
+  const volumeFactor: Record<string, number> = { ml: 1, milliliter: 1, milliliters: 1, l: 1000, lt: 1000, ltr: 1000, liter: 1000, litre: 1000, liters: 1000, litres: 1000 };
+  if (Number.isFinite(amount) && weight.includes(normalizedUnit)) return [0, amount * weightFactor[normalizedUnit]];
+  if (Number.isFinite(amount) && volume.includes(normalizedUnit)) return [1, amount * volumeFactor[normalizedUnit]];
+  if (Number.isFinite(amount)) return [2, amount];
+  return [3, Number.MAX_SAFE_INTEGER];
+}
+
+function sortPackOffers<T extends { packSize?: string | null; unit?: string | null; price: unknown }>(offers: T[]) {
+  return [...offers].sort((a, b) => {
+    const left = packOrder(a.packSize, a.unit);
+    const right = packOrder(b.packSize, b.unit);
+    return left[0] - right[0] || left[1] - right[1] || Number(a.price) - Number(b.price);
+  });
+}
 
 @Injectable()
 export class CatalogService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async bulkOrderContact() {
+    const setting = await this.prisma.platformSetting.findUnique({ where: { key: 'contact.bulk-order' }, select: { value: true } });
+    const value = setting?.value && typeof setting.value === 'object' && !Array.isArray(setting.value) ? setting.value as Record<string, unknown> : {};
+    const phone = typeof value.phone === 'string' ? value.phone.trim() : '';
+    return { phone: /^\+?[\d\s()-]{7,20}$/.test(phone) ? phone : '+919933329102' };
+  }
 
   listCategories() {
     return this.prisma.category.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, slug: true, description: true } });
@@ -19,10 +48,22 @@ export class CatalogService {
     return Object.fromEntries(cards.map(({ slug, imageUrl }) => [slug, imageUrl]));
   }
 
+  async homepageCommunityStats() {
+    const setting = await this.prisma.platformSetting.findUnique({ where: { key: 'homepage.community-stats' }, select: { value: true } });
+    const value = setting?.value && typeof setting.value === 'object' && !Array.isArray(setting.value) ? setting.value as Record<string, unknown> : {};
+    const count = (key: string) => typeof value[key] === 'number' && Number.isSafeInteger(value[key]) && (value[key] as number) >= 0 ? value[key] as number : 0;
+    return { farmers: count('farmers'), retailers: count('retailers'), suppliers: count('suppliers') };
+  }
+
   async homeOfferPosters() {
     const setting = await this.prisma.platformSetting.findUnique({ where: { key: HOME_OFFER_POSTER_SETTING_KEY }, select: { value: true } });
     const now = Date.now();
-    return readHomeOfferPosters(setting?.value).filter((poster) => poster.isActive && (!poster.startsAt || Date.parse(poster.startsAt) <= now) && (!poster.endsAt || Date.parse(poster.endsAt) >= now)).map(({ id, imageUrl }) => ({ id, imageUrl }));
+    return readHomeOfferPosters(setting?.value).filter((poster) => poster.isActive && (!poster.startsAt || Date.parse(poster.startsAt) <= now) && (!poster.endsAt || Date.parse(poster.endsAt) >= now)).map(({ id, imageUrl, title }) => ({ id, imageUrl, title }));
+  }
+
+  async homepageHeroBannerOverrides() {
+    const setting = await this.prisma.platformSetting.findUnique({ where: { key: HOMEPAGE_HERO_BANNERS_SETTING_KEY }, select: { value: true } });
+    return readHomepageHeroBannerOverrides(setting?.value);
   }
 
   async mobileHomeProductSections() {
@@ -79,7 +120,7 @@ export class CatalogService {
       include: {
         category: { select: { name: true, slug: true } },
         brand: { select: { name: true, slug: true } },
-        offers: { where: { isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } }, include: { seller: { select: { id: true, name: true } }, serviceAreas: { select: { pinCode: true } } }, orderBy: { price: 'asc' } },
+        offers: { where: { isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } }, include: { seller: { select: { id: true, name: true } } }, orderBy: { price: 'asc' } },
       },
     });
     const byId = new Map(records.map((record) => [record.id, record]));
@@ -102,7 +143,6 @@ export class CatalogService {
       isActive: true,
       seller: { verificationStatus: VerificationStatus.APPROVED },
       ...(query.source && Object.values(FulfillmentSource).includes(query.source as FulfillmentSource) ? { source: query.source as FulfillmentSource } : {}),
-      ...(query.pinCode ? { serviceAreas: { some: { pinCode: query.pinCode } } } : {}),
     };
     const where = {
       status: ProductStatus.APPROVED,
@@ -122,7 +162,7 @@ export class CatalogService {
         include: {
           category: { select: { name: true, slug: true } },
           brand: { select: { name: true, slug: true } },
-          offers: { where: offerFilters, include: { seller: { select: { id: true, name: true } }, serviceAreas: { select: { pinCode: true } } }, orderBy: { price: 'asc' } },
+          offers: { where: offerFilters, include: { seller: { select: { id: true, name: true } } }, orderBy: { price: 'asc' } },
         },
         orderBy: { name: 'asc' },
         skip: (query.page - 1) * query.pageSize,
@@ -133,26 +173,26 @@ export class CatalogService {
     return {
       data: products.map((product) => ({
         ...product,
-        offers: product.offers.map((offer) => ({ ...offer, availableStock: Math.max(0, offer.stockOnHand - offer.reservedQuantity) })),
+        offers: sortPackOffers(product.offers.map((offer) => ({ ...offer, packSize: offer.packSize || product.packSize, unit: offer.unit || product.unit, availableStock: Math.max(0, offer.stockOnHand - offer.reservedQuantity) }))),
       })),
       pagination: { page: query.page, pageSize: query.pageSize, total, totalPages: Math.ceil(total / query.pageSize) },
     };
   }
 
-  async productBySlug(slug: string, pinCode?: string) {
+  async productBySlug(slug: string) {
     const product = await this.prisma.product.findFirst({
       where: { slug, status: ProductStatus.APPROVED, category: { isActive: true } },
       include: {
         category: true,
         brand: true,
         offers: {
-          where: { isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED }, ...(pinCode ? { serviceAreas: { some: { pinCode } } } : {}) },
-          include: { seller: { select: { id: true, name: true } }, serviceAreas: { select: { pinCode: true } } },
+          where: { isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } },
+          include: { seller: { select: { id: true, name: true } } },
         },
       },
     });
     if (!product) throw new NotFoundException('Product not found');
-    return { ...product, offers: product.offers.map((offer) => ({ ...offer, availableStock: Math.max(0, offer.stockOnHand - offer.reservedQuantity) })) };
+    return { ...product, offers: sortPackOffers(product.offers.map((offer) => ({ ...offer, packSize: offer.packSize || product.packSize, unit: offer.unit || product.unit, availableStock: Math.max(0, offer.stockOnHand - offer.reservedQuantity) }))) };
   }
 
   async submitSupplierProduct(userId: string, organizationId: string | null, dto: CreateSupplierProductDto) {
@@ -170,7 +210,7 @@ export class CatalogService {
         offers: { create: {
           sellerOrganizationId: organizationId, source: FulfillmentSource.MARKETPLACE, sellerSku: dto.sellerSku.trim(),
           price: dto.price, mrp: dto.mrp, minimumOrderQuantity: dto.minimumOrderQuantity, stockOnHand: dto.initialStock,
-          isActive: false, serviceAreas: { create: (dto.servicePinCodes ?? []).map((pinCode) => ({ pinCode })) },
+          isActive: false,
         } },
       },
       include: { offers: true, category: { select: { name: true } }, brand: { select: { name: true } } },

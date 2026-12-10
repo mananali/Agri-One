@@ -1,0 +1,5 @@
+ALTER TABLE "Product"
+ADD COLUMN "images" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+
+ALTER TABLE "ProductOffer"
+ADD COLUMN "piecesPerCase" INTEGER;

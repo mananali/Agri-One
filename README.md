@@ -21,7 +21,7 @@ Open [http://localhost:3000](http://localhost:3000). If port 3000 is already in 
 - Orders created by either platform are stored in the shared database and appear in the same admin order manager. Checkout uses an idempotency key to prevent duplicate submissions.
 - Complete route map and visual tokens are documented in [Frontend Structure](docs/FRONTEND_STRUCTURE.md).
 
-When the API cannot be reached, the website and app can show sample listings for browsing; those samples are not database records and cannot be checked out. Payment gateway settlement, OTP/SMS delivery, cloud object storage, and third-party logistics integrations still require provider credentials and deployment configuration. Product images currently use the API server's `backend/uploads` directory, which must be backed up and mounted on persistent shared storage in production.
+When the API cannot be reached, the website and app show a connection error instead of sample catalogue listings; checkout requires live approved offers from the API. Product images and private compliance files use configurable API storage paths. The self-hosted production template mounts durable volumes and can archive the database and files to an owner-configured private S3-compatible bucket.
 
 ## Run the API
 
@@ -36,7 +36,11 @@ npm run db:seed
 npm run start:dev
 ```
 
-The web sign-in and registration screens use `http://localhost:3001/api/v1` by default. Set `NEXT_PUBLIC_API_URL` if the API runs elsewhere.
+The website and mobile app use the same API and PostgreSQL data. Product approvals, prices and stock, categories and brands, offers, homepage posters and featured rows, retailer carts, and orders all use shared backend records. The website and app refresh live catalogue and homepage settings periodically and when the app returns to the foreground.
+
+For deployment, set `NEXT_PUBLIC_API_URL` on the website and `EXPO_PUBLIC_API_URL` on the mobile build to the same HTTPS API base, for example `https://api.example.com/api/v1`. Set the API's `FRONTEND_ORIGINS` to the deployed website origin (and Expo web origin if used). The local `localhost` defaults are only for development.
+
+For the prepared self-hosted deployment, follow [deploy/README.md](deploy/README.md). It documents Caddy HTTPS, production environment values, persistent upload volumes, optional off-site backups and Expo Android build profiles. Domain, DNS, cloud credentials and signing authorization must be supplied by the owner before release.
 
 ## Separate mobile app
 

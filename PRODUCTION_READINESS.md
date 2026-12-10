@@ -1,20 +1,23 @@
 # Production readiness
 
-**Initial assessment: Not ready for production deployment.** Local type, lint, schema and basic API checks pass, but critical security and external-service work remains. No deployment was attempted.
+**Status: production deployment is prepared but not launched.** This repository now contains production container/TLS configuration, CI checks, persistent storage volumes, an optional off-site backup worker, production environment validation, API rate limits, and EAS Android profiles. The deployment still needs the owner's domain, server, secret values, private bucket, Expo project, and signing approval.
 
-**Local verification update:** The isolated audit flows for auth, role isolation, checkout/stock concurrency, cancellation, returns, GST invoice totals and idempotency have passed. The anonymous access sweep also passed for all 72 documented write operations. Production requirements below are still open.
+**Local verification update (2026-12-09):** The isolated audit flows for auth, role isolation, checkout/stock concurrency, cancellation, returns, GST invoice totals and idempotency have passed. The anonymous access sweep also passed for all 72 documented write operations. The admin backup endpoint passed a disposable database backup/download/restore drill. Login throttling passed on an isolated database: 10 invalid account attempts then HTTP 429; the development test-login route returned 404 and then 429. The configured local database has all 27 migrations applied. Production container build and TLS issuance could not be tested because Docker is not installed in this environment.
 
 ## Must complete before production
 
 - [x] Fix active JWTs remaining usable after account disablement or role changes; the global guard now reloads current account status, role and organization.
-- [ ] Add login/test-login rate limiting and abuse monitoring.
+- [x] Add persistent database-backed login/test-login rate limits; blocked attempts are logged for the admin activity/error monitor without storing raw IP, phone or login identifier.
 - [x] Run isolated end-to-end tests for auth, role isolation, orders, stock concurrency, cancellation, returns, invoice totals and idempotency.
-- [ ] Configure and verify production PostgreSQL, migrations, backup/restore and private persistent upload storage.
-- [ ] Set unique production JWT and PII encryption keys; do not reuse local development secrets.
-- [ ] Set exact HTTPS frontend origins in `FRONTEND_ORIGINS` and HTTPS API base URLs in web/mobile builds.
-- [ ] Ensure test login is disabled and test accounts/seeds are absent in production.
-- [ ] Configure provider integrations and verify their sandbox callbacks before exposing related UI as live.
-- [ ] Establish production builds, CI checks, logging, monitoring, alerting and incident response.
+- [x] Add a production Compose template for PostgreSQL, automatic Prisma migrations, TLS reverse proxy, readiness probes and durable public/private upload volumes.
+- [x] Add a scheduled off-site archive worker for the database and public/private uploads. It requires a private S3-compatible bucket, versioning, encryption, credentials and a lifecycle policy to be configured by the owner.
+- [x] Reject invalid production PII keys, example JWT secrets, weak rate-limit hash keys and non-HTTPS origins at API startup.
+- [x] Disable the test-retailer login in production and hide Swagger there.
+- [ ] Supply production database credentials, unique secrets, domain/DNS and HTTPS URLs in the server secret store; then run the Compose deployment and verify health.
+- [ ] Configure and test the owner's private S3-compatible bucket, start the `offsite-backups` profile and run a restore drill on the actual hosting setup.
+- [x] Add a CI workflow for website/backend lint, TypeScript and production builds plus Expo web export.
+- [x] Add container health probes, API request IDs, server-error logging and rate-limit security events.
+- [ ] Connect hosting alerts to an owner-selected destination and document incident contacts.
 - [ ] Obtain final legal/business review of Privacy Policy, Terms, tax invoice fields, retention rules and refund policy.
 
 ## Provider configuration
@@ -25,16 +28,16 @@
 | OTP/SMS | Not implemented | Provider credentials, sender/template registration, expiry and abuse controls |
 | Email | Not implemented | Provider credentials, verified domain, templates and delivery handling |
 | Push notifications | Not implemented | Expo/APNs/FCM credentials, device token lifecycle and audience rules |
-| Image/document storage | Local `backend/uploads` and private local document directory | Durable private object storage, access controls, backup and malware/content policy |
+| Image/document storage | Configurable public/private paths backed by durable single-host volumes in the Compose template; optional daily archives go to a private S3-compatible bucket | Choose/provision the host and bucket, enable encryption/versioning/lifecycle, and test restore; this template does not serve live objects directly from S3 |
 | Logistics/carrier | Not implemented | Carrier APIs, status reconciliation, serviceability and failure handling |
 | Maps/location | Not implemented | Provider key and data/privacy rules if address geocoding is required |
 
 ## Hosting and release preparation
 
-- The repository currently has a local PostgreSQL `docker-compose.yml`; no production Dockerfiles, hosting manifests, CI workflows, or EAS Android release configuration were found.
-- Select and configure separate production API, web, database, object-storage and backup services.
-- Configure HTTPS, domains, reverse proxy limits, health/readiness probes, log retention, database restore drills and upload persistence.
-- Prepare Android AAB/APK signing and release channel configuration; do not commit signing keys.
+- Production API/web Dockerfiles, Caddy HTTPS routing, a deployment Compose file, CI workflow, and EAS APK/AAB build profiles are now present.
+- The owner must provide the production host/domain/DNS, secrets, database password and private S3-compatible bucket; these values are not available in the workspace.
+- Docker is not installed in this environment, so image builds, Compose validation and live TLS issuance remain to be run on the selected server.
+- Connect `mobile/` to the organization's Expo account, set its `preview`/`production` public API/admin URLs in EAS environments, and approve EAS-managed Android signing before building.
 - Keep deployment and production migration execution as a separately approved action.
 
 ## Production environment variable checklist
@@ -55,6 +58,9 @@ Set these in the hosting platform's secret/configuration store; do not commit li
 | `EXPO_PUBLIC_ADMIN_URL` | HTTPS admin website URL compiled into the app |
 | `ENABLE_TEST_RETAILER_LOGIN` | Must not be `true` |
 | `TEST_RETAILER_PHONE` / `TEST_RETAILER_EMAIL` | Omit from production unless a separately approved controlled test environment requires them |
-| `DATABASE_BACKUP_DIR` / `PG_DUMP_PATH` | Private persistent backup location and verified `pg_dump` binary, if local backup endpoint is used |
+| `DATABASE_BACKUP_DIR` / `PG_DUMP_PATH` | Private persistent backup volume and `pg_dump` path; Compose supplies these |
+| `RATE_LIMIT_HASH_SECRET` | Unique random secret, at least 32 characters |
+| `TRUST_PROXY_HOPS` | Set to `1` only behind the included single Caddy proxy |
+| `BACKUP_S3_BUCKET`, AWS-compatible credentials, `AWS_REGION` | Required to run the optional off-site backup profile |
 
-The mobile app has no EAS release/signing configuration yet. Payment, OTP/SMS, email, push, object storage, maps and logistics settings cannot be finalized until providers and business rules are selected.
+Payment, OTP/SMS, email, push and logistics integrations are intentionally out of scope for this completion. Maps and direct live S3 media serving also remain unconfigured.

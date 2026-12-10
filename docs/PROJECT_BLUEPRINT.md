@@ -34,7 +34,7 @@ Keep the first operational release narrow enough to run in Cooch Behar and Alipu
 ### Retailer MVP
 
 - Retailer registration, mobile verification and KYC status.
-- Product discovery by category, brand, supplier, stock source and PIN-code serviceability.
+- Product discovery by category, brand, supplier and stock source, with orders accepted for any delivery PIN code.
 - Supplier-specific price, minimum order quantity, pack size and available quantity after sign-in.
 - Cart that groups lines by supplying party and shows separate fulfilment expectations.
 - Order placement, payment or approved payment terms, GST invoice, shipment status and support request.
@@ -51,17 +51,17 @@ Keep the first operational release narrow enough to run in Cooch Behar and Alipu
 
 ### Defer until the core flow is reliable
 
-Farmer membership and soil testing, advanced promotion rules, automated credit scoring, complex warehouse replenishment, route optimization, deep analytics and pan-India serviceability automation.
+Farmer membership and soil testing, advanced promotion rules, automated credit scoring, complex warehouse replenishment, route optimization and deep analytics.
 
 ## 4. Core business workflows
 
 ### Supplier onboarding and listing
 
-Supplier application → document and business verification → supplier account approval → product submission → catalogue/compliance review → approved listing → supplier sets price, MOQ, stock and service PIN codes → listing becomes visible to eligible retailers.
+Supplier application → document and business verification → supplier account approval → product submission → catalogue/compliance review → approved listing → supplier sets price, MOQ and stock → listing becomes visible to retailers for orders to any delivery PIN code.
 
 ### Retailer onboarding and purchase
 
-Retailer registration → mobile verification → KYC submission → admin review → account-specific product pricing unlocked → retailer searches and filters catalogue → serviceability and MOQ checks → cart is split by supplier/stock owner → payment or approved terms → order confirmation and GST invoice.
+Retailer registration → mobile verification → KYC submission → admin review → account-specific product pricing unlocked → retailer searches and filters catalogue → MOQ checks → cart is split by supplier/stock owner → payment or approved terms → order confirmation and GST invoice.
 
 ### Fulfilment and settlement
 
@@ -75,7 +75,7 @@ Return request references the delivered order line and supplying party. The resp
 
 ## 5. Data and accounting boundaries
 
-- Every product offer has a `seller_id`, `fulfilment_source` (`MARKETPLACE` or `AGRI_ONE_STOCK`), supplier SKU, price, MOQ, stock and serviceability.
+- Every product offer has a `seller_id`, `fulfilment_source` (`MARKETPLACE` or `AGRI_ONE_STOCK`), supplier SKU, price, MOQ and stock. Offers are not restricted by delivery PIN code.
 - A retailer order is the customer-facing parent record. Child fulfilment orders are partitioned by seller, source and warehouse.
 - Marketplace settlement entries are separate from Agri-One purchase, inventory, COGS and sales entries.
 - Stock movements are append-only records referencing warehouse, product, batch and reason. The available quantity is derived from accepted stock movements and active reservations.
@@ -150,7 +150,7 @@ The final physical schema should include immutable status/event history for orde
 
 The brief correctly calls for explicit terms. The contract and SOW should name the accepted milestone outputs, review/acceptance windows, payment schedule, change-control process, delivery dates and dependencies. It should also define source-code and IP transfer, third-party licenses/accounts, data ownership and export, hosting/maintenance ownership, security incident handling, backup/restore targets, warranty severity and response times, post-launch support, and exit/handover assistance.
 
-The project estimate cannot be responsibly fixed until the following are decided: expected launch catalogue size and suppliers; whether payments are collected by Agri-One or suppliers; credit policy; commission and settlement rules; who issues the GST invoice for each supply model; cancellation/return policy; warehouse ownership; delivery fee/subsidy and PIN-code serviceability rules; and the first supported payment/logistics providers.
+The project estimate cannot be responsibly fixed until the following are decided: expected launch catalogue size and suppliers; whether payments are collected by Agri-One or suppliers; credit policy; commission and settlement rules; who issues the GST invoice for each supply model; cancellation/return policy; warehouse ownership; delivery fee/subsidy; and the first supported payment/logistics providers.
 
 ## 11. Current code status
 

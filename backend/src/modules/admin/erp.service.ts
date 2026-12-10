@@ -3,11 +3,11 @@ import { AccountStatus, AdminPermission, CashAccountType, FinancialTransactionTy
 import { hash } from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { mkdir, rm, stat } from 'node:fs/promises';
+import { mkdir, realpath, rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { join, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AdminActivityQueryDto, BusinessExpenseDto, CreateCashAccountDto, CreatePurchaseOrderDto, CreateStaffDto, ReceivePurchaseOrderDto, RetailerCollectionDto, RetailerRefundDto, StockAdjustmentDto, SupplierPaymentDto } from './erp.dto';
+import { AdminActivityQueryDto, BusinessExpenseDto, CashAccountTransferDto, CreateCashAccountDto, CreatePurchaseOrderDto, CreateStaffDto, ReceivePurchaseOrderDto, RetailerCollectionDto, RetailerRefundDto, StockAdjustmentDto, SupplierPaymentDto } from './erp.dto';
 
 const runFile = promisify(execFile);
 
@@ -123,16 +123,67 @@ export class ErpService {
     });
   }
 
+  async setCashAccountStatus(actorId: string, id: string, isActive: boolean) {
+    return this.prisma.$transaction(async (tx) => {
+      const current = await tx.cashBankAccount.findUnique({ where: { id } });
+      if (!current) throw new NotFoundException('Cash or bank account not found');
+      if (current.isActive === isActive) return current;
+      const changed = await tx.cashBankAccount.updateMany({ where: { id, isActive: current.isActive, currentBalance: current.currentBalance }, data: { isActive } });
+      if (changed.count !== 1) throw new ConflictException('Account changed during update; refresh and retry');
+      const account = await tx.cashBankAccount.findUniqueOrThrow({ where: { id } });
+      await tx.auditEvent.create({ data: { actorId, action: isActive ? 'CASH_BANK_ACCOUNT_ACTIVATED' : 'CASH_BANK_ACCOUNT_DEACTIVATED', entityType: 'CashBankAccount', entityId: id, before: { isActive: current.isActive, currentBalance: current.currentBalance.toString() }, after: { isActive: account.isActive, currentBalance: account.currentBalance.toString() } } });
+      return account;
+    });
+  }
+
+  async transferBetweenAccounts(actorId: string, idempotencyKey: string | undefined, dto: CashAccountTransferDto) {
+    const key = this.requireIdempotencyKey(idempotencyKey);
+    if (dto.fromAccountId === dto.toAccountId) throw new BadRequestException('Choose two different accounts for a transfer');
+    const outgoingKey = `finance-transfer:${key}:out`;
+    const existing = await this.prisma.financialTransaction.findUnique({ where: { idempotencyKey: outgoingKey } });
+    if (existing) {
+      const incoming = await this.prisma.financialTransaction.findUnique({ where: { idempotencyKey: `finance-transfer:${key}:in` } });
+      return { outgoing: existing, incoming };
+    }
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+      const [fromAccount, toAccount] = await Promise.all([
+        tx.cashBankAccount.findUnique({ where: { id: dto.fromAccountId }, select: { id: true, name: true } }),
+        tx.cashBankAccount.findUnique({ where: { id: dto.toAccountId }, select: { id: true, name: true } }),
+      ]);
+      if (!fromAccount || !toAccount) throw new NotFoundException('Choose active source and destination accounts');
+      const amount = new Prisma.Decimal(dto.amount);
+      await this.debitAccount(tx, fromAccount.id, amount);
+      await this.creditAccount(tx, toAccount.id, amount);
+      const reference = dto.reference?.trim() || `TRANSFER-${key.slice(0, 12).toUpperCase()}`;
+      const [outgoing, incoming] = await Promise.all([
+        tx.financialTransaction.create({ data: { idempotencyKey: outgoingKey, type: FinancialTransactionType.ADJUSTMENT, amount, accountId: fromAccount.id, reference, note: `Transfer to ${toAccount.name}${dto.note?.trim() ? ` · ${dto.note.trim()}` : ''}`.slice(0, 1000), actorId } }),
+        tx.financialTransaction.create({ data: { idempotencyKey: `finance-transfer:${key}:in`, type: FinancialTransactionType.ADJUSTMENT, amount, accountId: toAccount.id, reference, note: `Transfer from ${fromAccount.name}${dto.note?.trim() ? ` · ${dto.note.trim()}` : ''}`.slice(0, 1000), actorId } }),
+      ]);
+      await tx.auditEvent.create({ data: { actorId, action: 'CASH_BANK_TRANSFER_POSTED', entityType: 'FinancialTransaction', entityId: outgoing.id, after: { fromAccountId: fromAccount.id, toAccountId: toAccount.id, amount: amount.toString(), reference } } });
+      return { outgoing, incoming };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 5000, timeout: 15000 });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const outgoing = await this.prisma.financialTransaction.findUnique({ where: { idempotencyKey: outgoingKey } });
+        const incoming = await this.prisma.financialTransaction.findUnique({ where: { idempotencyKey: `finance-transfer:${key}:in` } });
+        if (outgoing && incoming) return { outgoing, incoming };
+      }
+      throw error;
+    }
+  }
+
   async collectRetailerPayment(actorId: string, idempotencyKey: string | undefined, dto: RetailerCollectionDto) {
     const key = this.requireIdempotencyKey(idempotencyKey);
     const existing = await this.prisma.financialTransaction.findUnique({ where: { idempotencyKey: key } });
     if (existing) return existing;
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const order = await tx.customerOrder.findUnique({ where: { id: dto.orderId }, include: { payments: { where: { status: PaymentStatus.PAID }, select: { amount: true } }, retailer: { select: { id: true, type: true } } } });
+        const order = await tx.customerOrder.findUnique({ where: { id: dto.orderId }, include: { payments: { where: { status: { in: [PaymentStatus.PAID, PaymentStatus.PARTIALLY_REFUNDED, PaymentStatus.REFUNDED] } }, select: { amount: true } }, retailer: { select: { id: true, type: true } } } });
         if (!order || order.retailerId !== dto.retailerId || order.retailer.type !== OrganizationType.RETAILER) throw new NotFoundException('Retailer order not found');
         if (order.status !== OrderStatus.DELIVERED) throw new ConflictException('Retailer payment can only be collected for a delivered order');
-        const due = order.total.sub(order.payments.reduce((sum, payment) => sum.add(payment.amount), new Prisma.Decimal(0))).toDecimalPlaces(2);
+        const refunds = await tx.financialTransaction.aggregate({ where: { customerOrderId: order.id, type: FinancialTransactionType.REFUND }, _sum: { amount: true } });
+        const due = order.total.sub(order.payments.reduce((sum, payment) => sum.add(payment.amount), new Prisma.Decimal(0))).add(refunds._sum.amount ?? 0).toDecimalPlaces(2);
         const amount = new Prisma.Decimal(dto.amount);
         if (amount.gt(due)) throw new BadRequestException(`Receipt exceeds the remaining order due of ${due.toFixed(2)}`);
         await this.creditAccount(tx, dto.accountId, amount);
@@ -230,7 +281,7 @@ export class ErpService {
   }
 
   async staff() {
-    return this.prisma.user.findMany({ where: { role: { in: [UserRole.ADMIN, UserRole.WAREHOUSE, UserRole.DELIVERY, UserRole.FINANCE, UserRole.SUPPORT] } }, select: { id: true, name: true, email: true, phone: true, role: true, status: true, adminPermissions: true, isSuperAdmin: true, createdAt: true }, orderBy: [{ status: 'asc' }, { createdAt: 'desc' }] });
+    return this.prisma.user.findMany({ where: { role: { in: [UserRole.ADMIN, UserRole.WAREHOUSE, UserRole.DELIVERY, UserRole.FINANCE, UserRole.SUPPORT] } }, select: { id: true, name: true, email: true, username: true, phone: true, role: true, status: true, adminPermissions: true, supplierPermissions: true, isSuperAdmin: true, createdAt: true }, orderBy: [{ status: 'asc' }, { createdAt: 'desc' }] });
   }
 
   async createStaff(actorId: string, dto: CreateStaffDto) {
@@ -287,6 +338,26 @@ export class ErpService {
   async backups() {
     const rows = await this.prisma.databaseBackup.findMany({ select: { id: true, fileName: true, status: true, sizeBytes: true, errorCode: true, createdAt: true, finishedAt: true, actor: { select: { id: true, name: true } } }, orderBy: { createdAt: 'desc' }, take: 100 });
     return rows.map((row) => ({ ...row, sizeBytes: row.sizeBytes === null ? null : Number(row.sizeBytes) }));
+  }
+
+  async backupDownload(id: string) {
+    const backup = await this.prisma.databaseBackup.findUnique({ where: { id }, select: { fileName: true, storagePath: true, status: true, sizeBytes: true } });
+    if (!backup || backup.status !== 'COMPLETED') throw new NotFoundException('Completed database backup not found');
+    const configuredDirectory = resolve(process.env.DATABASE_BACKUP_DIR || join(process.cwd(), 'private-backups'));
+    let backupDirectory: string;
+    let filePath: string;
+    try {
+      [backupDirectory, filePath] = await Promise.all([realpath(configuredDirectory), realpath(backup.storagePath)]);
+    } catch {
+      throw new NotFoundException('Backup file is not available on this server');
+    }
+    const pathFromBackupDirectory = relative(backupDirectory, filePath);
+    if (!pathFromBackupDirectory || pathFromBackupDirectory === '..' || pathFromBackupDirectory.startsWith(`..${sep}`) || isAbsolute(pathFromBackupDirectory)) {
+      throw new NotFoundException('Backup file is not available in private backup storage');
+    }
+    const file = await stat(filePath);
+    if (!file.isFile() || (backup.sizeBytes !== null && BigInt(file.size) !== backup.sizeBytes)) throw new NotFoundException('Backup file is missing or incomplete');
+    return { path: filePath, fileName: basename(backup.fileName), sizeBytes: file.size };
   }
 
   async createDatabaseBackup(actorId: string) {
@@ -355,7 +426,7 @@ export class ErpService {
         SUM(o."total" - COALESCE(p.paid, 0) + COALESCE(rf.refunded, 0)) AS due
       FROM "CustomerOrder" o
       JOIN "Organization" r ON r."id" = o."retailerId"
-      LEFT JOIN (SELECT "customerOrderId", SUM("amount") AS paid FROM "Payment" WHERE "status" = 'PAID' GROUP BY "customerOrderId") p ON p."customerOrderId" = o."id"
+      LEFT JOIN (SELECT "customerOrderId", SUM("amount") AS paid FROM "Payment" WHERE "status" IN ('PAID', 'PARTIALLY_REFUNDED', 'REFUNDED') GROUP BY "customerOrderId") p ON p."customerOrderId" = o."id"
       LEFT JOIN (SELECT "customerOrderId", SUM("amount") AS refunded FROM "FinancialTransaction" WHERE "type" = 'REFUND' GROUP BY "customerOrderId") rf ON rf."customerOrderId" = o."id"
       WHERE o."status" = 'DELIVERED' AND NOT EXISTS (SELECT 1 FROM "OrderReturnRequest" r WHERE r."customerOrderId" = o."id" AND r."status" = 'COMPLETED')
       GROUP BY o."retailerId", r."name"
@@ -386,13 +457,13 @@ export class ErpService {
   private async retailerInvoices() {
     return this.prisma.$queryRaw<{ orderId: string; orderNumber: string; retailerId: string; retailerName: string; total: Prisma.Decimal; due: Prisma.Decimal }[]>`
       SELECT o."id" AS "orderId", o."orderNumber", o."retailerId", r."name" AS "retailerName", o."total",
-        o."total" - COALESCE(SUM(p."amount") FILTER (WHERE p."status" = 'PAID'), 0) + COALESCE(rf.refunded, 0) AS due
+        o."total" - COALESCE(SUM(p."amount"), 0) + COALESCE(rf.refunded, 0) AS due
       FROM "CustomerOrder" o JOIN "Organization" r ON r."id" = o."retailerId"
-      LEFT JOIN "Payment" p ON p."customerOrderId" = o."id"
+      LEFT JOIN "Payment" p ON p."customerOrderId" = o."id" AND p."status" IN ('PAID', 'PARTIALLY_REFUNDED', 'REFUNDED')
       LEFT JOIN (SELECT "customerOrderId", SUM("amount") AS refunded FROM "FinancialTransaction" WHERE "type" = 'REFUND' GROUP BY "customerOrderId") rf ON rf."customerOrderId" = o."id"
       WHERE o."status" = 'DELIVERED' AND NOT EXISTS (SELECT 1 FROM "OrderReturnRequest" r WHERE r."customerOrderId" = o."id" AND r."status" = 'COMPLETED')
       GROUP BY o."id", o."orderNumber", o."retailerId", r."name", o."total", rf.refunded
-      HAVING o."total" - COALESCE(SUM(p."amount") FILTER (WHERE p."status" = 'PAID'), 0) + COALESCE(rf.refunded, 0) > 0
+      HAVING o."total" - COALESCE(SUM(p."amount"), 0) + COALESCE(rf.refunded, 0) > 0
       ORDER BY o."createdAt" ASC`;
   }
 
@@ -412,12 +483,14 @@ export class ErpService {
   }
 
   private async financeSummary() {
-    const [retailerDues, supplierDues, balances, expenses, collected] = await Promise.all([
-      this.retailerDues(), this.supplierDues(), this.prisma.cashBankAccount.aggregate({ _sum: { currentBalance: true }, where: { isActive: true } }),
+    const [retailerDues, supplierDues, balances, expenses, collected, refunds, supplierPayments] = await Promise.all([
+      this.retailerDues(), this.supplierDues(), this.prisma.cashBankAccount.aggregate({ _sum: { currentBalance: true } }),
       this.prisma.financialTransaction.aggregate({ _sum: { amount: true }, where: { type: FinancialTransactionType.BUSINESS_EXPENSE } }),
       this.prisma.financialTransaction.aggregate({ _sum: { amount: true }, where: { type: FinancialTransactionType.RETAILER_RECEIPT } }),
+      this.prisma.financialTransaction.aggregate({ _sum: { amount: true }, where: { type: FinancialTransactionType.REFUND } }),
+      this.prisma.financialTransaction.aggregate({ _sum: { amount: true }, where: { type: FinancialTransactionType.SUPPLIER_PAYMENT } }),
     ]);
-    return { retailerDue: retailerDues.reduce((sum, row) => sum + Number(row.due), 0), supplierDue: supplierDues.reduce((sum, row) => sum + Number(row.due), 0), cashAndBank: Number(balances._sum.currentBalance ?? 0), expenses: Number(expenses._sum.amount ?? 0), collections: Number(collected._sum.amount ?? 0) };
+    return { retailerDue: retailerDues.reduce((sum, row) => sum + Number(row.due), 0), supplierDue: supplierDues.reduce((sum, row) => sum + Number(row.due), 0), cashAndBank: Number(balances._sum.currentBalance ?? 0), expenses: Number(expenses._sum.amount ?? 0), collections: Number(collected._sum.amount ?? 0), refunds: Number(refunds._sum.amount ?? 0), supplierPayments: Number(supplierPayments._sum.amount ?? 0) };
   }
 
   private async monthlySales() {

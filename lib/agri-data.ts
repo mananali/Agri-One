@@ -1,7 +1,6 @@
 export type MarketplaceProduct = {
   id: string;
   offerId?: string;
-  servicePinCodes?: string[];
   slug: string;
   name: string;
   brand: string;
@@ -15,6 +14,7 @@ export type MarketplaceProduct = {
   art: "bag" | "seed" | "bottle" | "tractor";
   tone: string;
   image: string;
+  images?: string[];
   imageAlt: string;
   imageFit?: "cover" | "contain";
   description: string;

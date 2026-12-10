@@ -9,16 +9,21 @@ import { CatalogService } from './catalog.service';
 @Controller('catalog')
 export class CatalogController {
   constructor(private readonly catalog: CatalogService) {}
+  @Get('bulk-order-contact') @Public() bulkOrderContact() { return this.catalog.bulkOrderContact(); }
   @Get('categories') @Public() categories() { return this.catalog.listCategories(); }
   @Get('home-category-cards') @Public() homeCategoryCards() { return this.catalog.homeCategoryCards(); }
   @Get('home-offer-posters') @Public() homeOfferPosters() { return this.catalog.homeOfferPosters(); }
-  @Get('promotions') @Public() promotions() { return this.catalog.listPromotions(); }
+  @Get('homepage/hero-banners') @Public() homepageHeroBannerOverrides() { return this.catalog.homepageHeroBannerOverrides(); }
+  @Get('homepage/community-stats') @Public() homepageCommunityStats() { return this.catalog.homepageCommunityStats(); }
+  @Get('homepage/top-selling') @Public() homepageTopSelling() { return this.catalog.mobileHomeTopSelling(); }
+  @Get('homepage/product-sections') @Public() homepageProductSections() { return this.catalog.mobileHomeProductSections(); }
   @Get('mobile-home/top-selling') @Public() mobileHomeTopSelling() { return this.catalog.mobileHomeTopSelling(); }
   @Get('mobile-home/product-sections') @Public() mobileHomeProductSections() { return this.catalog.mobileHomeProductSections(); }
+  @Get('promotions') @Public() promotions() { return this.catalog.listPromotions(); }
   @Get('brands') @Public() brands() { return this.catalog.listBrands(); }
   @Get('products') @Public() @ApiOperation({ summary: 'Search approved products and approved seller offers' })
   products(@Query() query: CatalogQueryDto) { return this.catalog.listProducts(query); }
-  @Get('products/:slug') @Public() product(@Param('slug') slug: string, @Query('pinCode') pinCode?: string) { return this.catalog.productBySlug(slug, pinCode); }
+  @Get('products/:slug') @Public() product(@Param('slug') slug: string) { return this.catalog.productBySlug(slug); }
 }
 
 @ApiTags('supplier catalog')

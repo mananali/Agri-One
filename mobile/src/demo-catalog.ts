@@ -36,7 +36,6 @@ export const demoProducts: Product[] = sampleListings.map((item, index) => {
     imageUrl: null,
     offers: [{
       id: `demo-offer-${id}`,
-      serviceAreas: [{ pinCode: "736101" }],
       price,
       mrp,
       availableStock: 25 + (index % 7) * 5,

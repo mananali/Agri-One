@@ -18,9 +18,11 @@ const homeCategories = [
   { slug: "equipment", name: "Agro Tools", translation: "\u0995\u09c3\u09b7\u09bf \u09af\u09a8\u09cd\u09a4\u09cd\u09b0\u09aa\u09be\u09a4\u09bf", image: null },
   { slug: "more", name: "More", translation: "\u0985\u09a8\u09cd\u09af\u09be\u09a8\u09cd\u09af", image: null, more: true },
 ];
+const homeCategoryOrder = ["seeds", "fertilizers", "pesticides", "equipment"] as const;
+type HomeCategoryTile = { slug: string; name: string; translation: string; image: number | null; productImage?: string; more?: boolean };
 const homeCategoryPatterns: Record<string, RegExp> = {
   seeds: /seed/i,
-  fertilizers: /fertiliz|manure/i,
+  fertilizers: /fertiliz|manure|crop.?nutrition|micronutrient|bio.?input|organic|plant.?growth|soil.?amend/i,
   pesticides: /pesticid|insecticid|fungicid|herbicid|crop.?protect/i,
   "crop-nutrition": /crop.?nutrition|micronutrient|bio.?input|organic|plant.?growth|soil.?amend/i,
   equipment: /equipment|tool|implement|irrigation/i,
@@ -58,8 +60,8 @@ function RecentProductCard({ product, cardWidth }: { product: Product; cardWidth
 function RecentProductSection({ title, products, emptyMessage, onSeeAll, horizontal = false }: { title: string; products: Product[]; emptyMessage: string; onSeeAll?: () => void; horizontal?: boolean }) {
   const { width } = useWindowDimensions();
   const rowWidth = Math.max(0, width - 16);
-  const cardWidth = rowWidth * .484;
-  const cardGap = rowWidth * .032;
+  const cardWidth = rowWidth * .44;
+  const cardGap = rowWidth * .03;
   return <View style={styles.recentSection}>
     <View style={styles.recentHeading}><Text style={styles.recentTitle}>{title}</Text>{onSeeAll && <Pressable onPress={onSeeAll}><Text style={styles.recentSeeAll}>SEE ALL</Text></Pressable>}</View>
     {products.length ? horizontal ? <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.recentRow, { gap: cardGap }]}>{products.map(product => <RecentProductCard key={product.id} product={product} cardWidth={cardWidth} />)}</ScrollView> : <View style={styles.recentGridRow}>{products.map(product => <RecentProductCard key={product.id} product={product} cardWidth={cardWidth} />)}</View> : <View style={styles.recentEmpty}><Text style={styles.recentEmptyText}>{emptyMessage}</Text></View>}
@@ -109,6 +111,14 @@ function HomeOfferSection({ posters, onShopFertilizers }: { posters: MobileHomeO
 
 export default function ShopScreen() {
   const { products, categories, promotions, notifications, markNotificationRead, loadingCatalog, catalogError, loadCatalog } = useAppStore();
+  const liveHomeCategories = useMemo(() => homeCategoryOrder.flatMap((slug): HomeCategoryTile[] => {
+    const pattern = homeCategoryPatterns[slug];
+    const category = categories.find((item) => pattern ? pattern.test(`${item.slug} ${item.name}`) : item.slug === slug);
+    if (!category) return [];
+    const tile = homeCategories.find((item) => item.slug === slug && !item.more);
+    const productImage = products.find((product) => product.category.slug === category.slug && product.imageUrl)?.imageUrl ?? undefined;
+    return [{ slug, name: tile?.name ?? category.name, translation: tile?.translation ?? "", image: tile?.image ?? null, productImage }];
+  }), [categories, products]);
   const { width: screenWidth } = useWindowDimensions();
   const params = useLocalSearchParams<{ search?: string; category?: string }>();
   const [search, setSearch] = useState(typeof params.search === "string" ? params.search : "");
@@ -141,20 +151,21 @@ export default function ShopScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    const refreshTopSelling = () => { void apiRequest<MobileHomeTopSelling>("/catalog/mobile-home/top-selling").then(section => { if (active) setTopSelling(section); }).catch(() => undefined); };
-    const refreshProductSections = () => { void apiRequest<MobileHomeProductSections>("/catalog/mobile-home/product-sections").then(sections => { if (active) setProductSections(sections); }).catch(() => undefined); };
+    const refreshTopSelling = () => { void apiRequest<MobileHomeTopSelling>("/catalog/homepage/top-selling").then(section => { if (active) setTopSelling(section); }).catch(() => undefined); };
+    const refreshProductSections = () => { void apiRequest<MobileHomeProductSections>("/catalog/homepage/product-sections").then(sections => { if (active) setProductSections(sections); }).catch(() => undefined); };
     const refreshOfferPosters = () => { void apiRequest<MobileHomeOfferPoster[]>("/catalog/home-offer-posters").then(posters => { if (active) setOfferPosters(posters); }).catch(() => undefined); };
     const refreshHomeCategoryImages = () => { void apiRequest<Record<string, string | null>>("/catalog/home-category-cards").then(cards => { if (active) setHomeCategoryImages(Object.fromEntries(Object.entries(cards).filter((entry): entry is [string, string] => typeof entry[1] === "string"))); }).catch(() => undefined); };
     refreshTopSelling();
     refreshProductSections();
     refreshOfferPosters();
     refreshHomeCategoryImages();
+    void loadCatalog(true);
     const timer = setInterval(refreshTopSelling, 30_000);
     const sectionsTimer = setInterval(refreshProductSections, 30_000);
     const postersTimer = setInterval(refreshOfferPosters, 30_000);
     const cardsTimer = setInterval(refreshHomeCategoryImages, 30_000);
     return () => { active = false; clearInterval(timer); clearInterval(sectionsTimer); clearInterval(postersTimer); clearInterval(cardsTimer); };
-  }, []));
+  }, [loadCatalog]));
   const filteredProducts = useMemo(() => products.filter(product => (!selectedCategory || productMatchesHomeCategory(product, selectedCategory)) && `${product.name} ${product.brand?.name ?? ""} ${product.category.name}`.toLowerCase().includes(search.trim().toLowerCase())), [products, selectedCategory, search]);
   const visibleDeals = useMemo(() => [...filteredProducts].sort((a, b) => {
     const aDiscount = bestOffer(a)?.mrp ? Number(bestOffer(a)?.mrp) - Number(bestOffer(a)?.price) : 0;
@@ -162,20 +173,18 @@ export default function ShopScreen() {
     return bDiscount - aDiscount;
   }), [filteredProducts]);
   const dealsViewportWidth = Math.max(0, screenWidth - 16);
-  const dealCardWidth = dealsViewportWidth * .484;
-  const dealCardGap = dealsViewportWidth * .032;
+  const dealCardWidth = dealsViewportWidth * .44;
+  const dealCardGap = dealsViewportWidth * .03;
   const categorySlugFor = (slug: string) => {
     return slug;
   };
-  const pesticideProducts = useMemo(() => homeSectionProducts(products, productSections.pesticides, /pesticid|insecticid|fungicid/i), [products, productSections.pesticides]);
+  const pesticideProducts = useMemo(() => homeSectionProducts(products, productSections.pesticides, /pesticid|insecticid|fungicid|herbicid|crop.?protect/i), [products, productSections.pesticides]);
   const equipmentProducts = useMemo(() => homeSectionProducts(products, productSections.equipment, /equipment|tool|implement/i), [products, productSections.equipment]);
   const fertilizerProducts = useMemo(() => homeSectionProducts(products, productSections.fertilizers, /fertiliz|manure/i), [products, productSections.fertilizers]);
   const seedProducts = useMemo(() => homeSectionProducts(products, productSections.seeds, /seed/i), [products, productSections.seeds]);
-  const openHomeCategory = (tile: typeof homeCategories[number]) => {
+  const openHomeCategory = (tile: HomeCategoryTile) => {
     if (tile.more) { router.push("/categories"); return; }
-    const category = categorySlugFor(tile.slug);
-    setSelectedCategory(category);
-    router.push({ pathname: "/(tabs)/explore", params: { category } });
+    router.push({ pathname: "/category/[slug]", params: { slug: tile.slug } });
   };
 
   return <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -204,18 +213,18 @@ export default function ShopScreen() {
       </View>
     </View>
     <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={loadingCatalog} onRefresh={loadCatalog} tintColor={colors.green} />} contentContainerStyle={styles.page}>
-      <View style={styles.categoryGrid}>{homeCategories.map(tile => {
+      <View style={styles.categoryGrid}>{liveHomeCategories.map(tile => {
         const active = selectedCategory === categorySlugFor(tile.slug);
-        const categoryImage = homeCategoryImages[tile.slug] ? imageSource(homeCategoryImages[tile.slug]) : tile.image;
-        return <Pressable key={tile.slug} accessibilityRole="button" accessibilityLabel={"Shop " + tile.name} onHoverIn={() => setHoveredCategory(tile.slug)} onHoverOut={() => setHoveredCategory(null)} onPress={() => openHomeCategory(tile)} style={({ pressed }) => [styles.categoryCard, active && styles.categoryCardActive, hoveredCategory === tile.slug && styles.categoryCardHover, pressed && styles.categoryCardPressed]}>
-          <View style={styles.categoryImage}>{categoryImage ? <Image source={categoryImage} style={styles.categoryPhotoImage} resizeMode="contain" /> : tile.more ? <View style={styles.moreIconCircle}><SymbolView name={{ ios: "square.grid.2x2.fill", android: "apps", web: "apps" }} size={31} tintColor="#FFFFFF" /></View> : tile.slug === "equipment" ? <SymbolView name={{ ios: "wrench.and.screwdriver.fill", android: "handyman", web: "handyman" }} size={55} tintColor="#3F6945" /> : <SymbolView name={{ ios: "leaf.fill", android: "eco", web: "eco" }} size={55} tintColor="#48A82F" />}</View>
-          <Text numberOfLines={1} style={styles.categoryName}>{tile.name}</Text><Text numberOfLines={1} style={styles.categoryTranslation}>({tile.translation})</Text>
+        const categoryImage = homeCategoryImages[tile.slug] ? imageSource(homeCategoryImages[tile.slug]) : tile.image ?? imageSource(tile.productImage);
+        return <Pressable key={tile.slug} accessibilityRole="button" accessibilityLabel={"Shop " + tile.name} onHoverIn={() => setHoveredCategory(tile.slug)} onHoverOut={() => setHoveredCategory(null)} onPress={() => openHomeCategory(tile)} style={({ pressed }) => [styles.categoryCard, { width: Math.min(190, (screenWidth - 48) / 4) }, active && styles.categoryCardActive, hoveredCategory === tile.slug && styles.categoryCardHover, pressed && styles.categoryCardPressed]}>
+          <View style={styles.categoryImage}>{categoryImage ? <Image source={categoryImage} style={styles.categoryPhotoImage} resizeMode="contain" /> : tile.slug === "equipment" ? <SymbolView name={{ ios: "wrench.and.screwdriver.fill", android: "handyman", web: "handyman" }} size={48} tintColor="#3F6945" /> : <SymbolView name={{ ios: "leaf.fill", android: "eco", web: "eco" }} size={48} tintColor="#48A82F" />}</View>
+          <Text numberOfLines={1} style={[styles.categoryName, (hoveredCategory === tile.slug || active) && styles.categoryNameHovered]}>{tile.name}</Text>{!!tile.translation && <Text numberOfLines={1} style={[styles.categoryTranslation, (hoveredCategory === tile.slug || active) && styles.categoryTranslationHovered]}>({tile.translation})</Text>}
         </Pressable>;
       })}</View>
       {showNotifications && notifications.filter(item => !item.readAt).slice(0, 3).map(item => <Pressable key={item.id} onPress={() => void markNotificationRead(item.notification.id)} style={styles.notificationCard}><Text style={styles.notificationTitle}>{item.notification.title}</Text><Text style={styles.notificationBody}>{item.notification.body}</Text></Pressable>)}
       <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Special Deals</Text><Pressable onPress={() => router.push("/(tabs)/explore")}><Text style={styles.seeAll}>SEE ALL</Text></Pressable></View>
       {loadingCatalog && products.length === 0 ? <ActivityIndicator style={styles.loader} color={colors.green} /> : visibleDeals.length ? <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.productCarousel, { gap: dealCardGap }]}>{visibleDeals.map(product => <ProductCard key={product.id} product={product} cardWidth={dealCardWidth} />)}</ScrollView> : <View style={styles.empty}><Text style={styles.emptyTitle}>No products found</Text><Text style={styles.emptyCopy}>Try another search or category.</Text></View>}
-      {!!catalogError && <Text style={styles.catalogNote}>Showing sample listings while the live catalogue is unavailable.</Text>}
+      {!!catalogError && <Text style={styles.catalogNote}>{catalogError}</Text>}
       <HomeOfferSection posters={offerPosters} onShopFertilizers={() => setSelectedCategory(categories.find(category => category.slug === "fertilizers")?.slug ?? "")}/>
       {promotions.map(promotion => <Pressable key={promotion.id} onPress={() => router.push("/schemes")} style={styles.promotionCard}><Text style={styles.promotionTitle}>{promotion.title}</Text><Text style={styles.promotionBody}>{promotion.body}</Text><Text style={styles.promotionDate}>Offer valid until {new Date(promotion.endsAt).toLocaleDateString("en-IN")}</Text></Pressable>)}
       {productSections.pesticides.enabled && <RecentProductSection title={productSections.pesticides.title} products={pesticideProducts} emptyMessage="Pesticide products will appear here." onSeeAll={() => router.push({ pathname: "/(tabs)/explore", params: { category: categorySlugFor("pesticides") } })} horizontal />}
@@ -235,7 +244,7 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: "row", alignItems: "center", gap: 7 }, notificationButton: { width: 34, height: 38, alignItems: "center", justifyContent: "center", position: "relative" }, notificationBadge: { position: "absolute", right: -1, top: 0, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "#E83E4C" }, notificationBadgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" }, headerDivider: { width: 1, height: 31, backgroundColor: "#A7C8A5", opacity: .55 }, profileButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   searchRow: { marginTop: 4, flexDirection: "row", alignItems: "center" }, searchBox: { flex: 1, height: 44, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", gap: 11, borderRadius: 25, backgroundColor: "#FFFFFF", shadowColor: colors.shadow, shadowOpacity: .06, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 }, searchInputWrap: { flex: 1, height: "100%", justifyContent: "center", position: "relative" }, searchInput: { width: "100%", height: "100%", paddingVertical: 0, color: "#303631", fontSize: 15, backgroundColor: "transparent", borderWidth: 0, borderColor: "transparent", borderStyle: "solid", outlineWidth: 0, outlineColor: "transparent", outlineStyle: "solid" }, searchHintViewport: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, overflow: "hidden", justifyContent: "center" }, searchHintTrack: { position: "absolute", left: 0, flexDirection: "row", alignItems: "center" }, searchHint: { color: "#999999", fontSize: 15, fontWeight: "500", lineHeight: 20, flexShrink: 0 }, clearSearch: { paddingHorizontal: 3, color: colors.muted, fontSize: 22 }, pressed: { opacity: .82 },
   notificationCard: { marginHorizontal: 16, marginTop: 8, padding: 13, borderWidth: 1, borderColor: colors.green, borderRadius: 12, backgroundColor: "#FFFFFF" }, notificationTitle: { color: colors.dark, fontSize: 13, fontWeight: "800" }, notificationBody: { marginTop: 4, color: colors.muted, fontSize: 11 },
-  categoryGrid: { marginTop: 17, flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 8, backgroundColor: colors.white }, categoryCard: { width: "32%", height: 108, paddingHorizontal: 5, paddingTop: 5, paddingBottom: 6, alignItems: "center", justifyContent: "flex-end", borderRadius: 17, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, shadowColor: colors.shadow, shadowOpacity: .11, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 }, categoryCardActive: { borderColor: "#A8CDAE", backgroundColor: "#EFF7EF" }, categoryCardHover: { zIndex: 2, borderColor: colors.green, shadowOpacity: .16, shadowRadius: 10, elevation: 4, transform: [{ scale: 1.025 }] }, categoryCardPressed: { opacity: .94, transform: [{ scale: .985 }] }, categoryImage: { flex: 1, width: "100%", alignItems: "center", justifyContent: "center" }, categoryPhotoImage: { width: "92%", height: "94%" }, moreIconCircle: { width: 55, height: 55, alignItems: "center", justifyContent: "center", borderRadius: 28, backgroundColor: "#20B72D" }, categoryName: { maxWidth: "100%", color: "#15552D", fontSize: 16, lineHeight: 20, fontWeight: "900", textAlign: "center" }, categoryTranslation: { maxWidth: "100%", color: "#545B55", fontSize: 13, lineHeight: 17, fontWeight: "700", textAlign: "center" },
+  categoryGrid: { marginTop: 12, paddingHorizontal: 12, flexDirection: "row", justifyContent: "space-between", backgroundColor: colors.white }, categoryCard: { height: 110, paddingHorizontal: 3, paddingTop: 5, paddingBottom: 6, alignItems: "center", justifyContent: "flex-end", borderRadius: 14, borderWidth: 1, borderColor: "#C9E2CE", backgroundColor: "#F7FAF7", shadowColor: colors.shadow, shadowOpacity: .08, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 }, categoryCardActive: { borderColor: "#AED8B5", backgroundColor: "#EDF7EF" }, categoryCardHover: { zIndex: 2, borderColor: "#A1CFAB", backgroundColor: "#E7F4E9", shadowOpacity: .18, shadowRadius: 9, elevation: 4, transform: [{ scale: 1.035 }] }, categoryCardPressed: { opacity: 1, borderColor: "#A5D2AE", backgroundColor: "#E3F1E5", transform: [{ scale: 1.01 }] }, categoryImage: { flex: 1, width: "100%", alignItems: "center", justifyContent: "center" }, categoryPhotoImage: { width: "68%", height: "68%" }, moreIconCircle: { width: 55, height: 55, alignItems: "center", justifyContent: "center", borderRadius: 28, backgroundColor: "#20B72D" }, categoryName: { maxWidth: "100%", color: "#15552D", fontSize: 11, lineHeight: 14, fontWeight: "900", textAlign: "center" }, categoryNameHovered: { color: "#12643C" }, categoryTranslation: { maxWidth: "100%", color: "#545B55", fontSize: 10, lineHeight: 13, fontWeight: "700", textAlign: "center" }, categoryTranslationHovered: { color: "#4C7559" },
   offerSection: { marginTop: 16 }, offerHeading: { marginBottom: 10, paddingHorizontal: 17, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, offerTitle: { color: colors.dark, fontSize: 20, fontWeight: "900", letterSpacing: -.35 }, offerProgress: { color: colors.green, fontSize: 11, fontWeight: "800" }, offerCarousel: { marginHorizontal: 16, overflow: "hidden", borderRadius: 17, borderWidth: 1, borderColor: "#4FA52D", backgroundColor: "#F1F7EF" }, offerImage: { width: "100%", height: "100%" }, offerDots: { marginTop: 8, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 5 }, offerDot: { width: 6, height: 6, borderRadius: 4, backgroundColor: "#C9DCCB" }, offerDotActive: { width: 16, backgroundColor: colors.green }, promoWrap: { marginHorizontal: 16 }, promotionCard: { marginHorizontal: 16, marginTop: 10, padding: 15, borderRadius: 14, backgroundColor: colors.green }, promotionTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "900" }, promotionBody: { marginTop: 4, color: "#EFF9F0", fontSize: 12 }, promotionDate: { marginTop: 6, color: "#D9F0DC", fontSize: 10 },
   recentSection: { marginTop: 18 }, recentHeading: { marginBottom: 10, paddingHorizontal: 17, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, recentTitle: { flexShrink: 1, color: "#171B19", fontSize: 20, fontWeight: "900", letterSpacing: -.4 }, recentSeeAll: { marginLeft: 8, flexShrink: 0, color: colors.green, fontSize: 11, fontWeight: "900", letterSpacing: .6 }, recentRow: { marginHorizontal: 8, flexDirection: "row", paddingBottom: 5 }, recentGridRow: { marginHorizontal: 8, flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12, paddingBottom: 5 }, recentCard: { width: "48.4%", overflow: "hidden", borderWidth: 1, borderColor: colors.line, borderRadius: 15, backgroundColor: colors.white }, recentCardHover: { zIndex: 2, borderColor: colors.green, shadowColor: colors.shadow, shadowOpacity: .14, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 4, transform: [{ scale: 1.02 }] }, recentCardPressed: { opacity: .94, transform: [{ scale: .985 }] }, recentImageWrap: { height: 96, padding: 3, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface }, recentImage: { width: "100%", height: "100%" }, recentCardBody: { paddingHorizontal: 10, paddingTop: 6, paddingBottom: 8 }, recentProductName: { minHeight: 34, color: "#181D1A", fontSize: 12, lineHeight: 16, fontWeight: "800", textTransform: "uppercase" }, recentProductPack: { marginTop: 3, color: "#7D877F", fontSize: 9 }, recentProductPrice: { marginTop: 5, color: "#111714", fontSize: 16, fontWeight: "900" }, recentEmpty: { marginHorizontal: 16, padding: 14, borderRadius: 13, borderWidth: 1, borderColor: "#DCEBDD", backgroundColor: colors.white }, recentEmptyText: { color: colors.muted, fontSize: 11, fontWeight: "600" },
   topSellingSection: { marginHorizontal: 16, marginTop: 18, padding: 14, borderRadius: 19, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, shadowColor: colors.shadow, shadowOpacity: .04, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 }, topSellingHeading: { marginBottom: 13, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }, topSellingHeadingCopy: { flex: 1 }, topSellingTitle: { color: colors.dark, fontSize: 20, fontWeight: "900", letterSpacing: -.35 }, topSellingSubtitle: { marginTop: 4, color: colors.muted, fontSize: 11, fontWeight: "600" }, topSellingSeeAll: { paddingHorizontal: 5, color: colors.green, fontSize: 11, fontWeight: "900", letterSpacing: .5 }, topSellingGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 9 }, topSellingTile: { width: "31.8%", aspectRatio: 1, padding: 6, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white }, topSellingProductCard: { flex: 1, position: "relative", overflow: "hidden", alignItems: "center", justifyContent: "flex-end", paddingHorizontal: 5, paddingBottom: 7, borderRadius: 11, backgroundColor: "#FFFFFF" }, topSellingRank: { position: "absolute", zIndex: 1, left: 4, top: -11, color: "#B8D8C1", fontSize: 59, lineHeight: 68, fontWeight: "900" }, topSellingImage: { width: "82%", height: "62%", marginTop: 7, zIndex: 2 }, topSellingProductName: { width: "100%", minHeight: 31, marginTop: 3, color: colors.dark, fontSize: 10, lineHeight: 13, fontWeight: "900", textAlign: "center" }, topSellingEmpty: { padding: 13, borderRadius: 12, backgroundColor: colors.surface }, topSellingEmptyText: { color: colors.muted, fontSize: 11, textAlign: "center" },

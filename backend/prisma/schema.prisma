@@ -53,6 +53,12 @@ enum AdminPermission {
   ACTIVITY
 }
 
+enum SupplierPermission {
+  CATALOG
+  ORDERS
+  INVENTORY
+}
+
 enum PurchaseOrderStatus {
   DRAFT
   APPROVED
@@ -231,13 +237,16 @@ model User {
   organizationId     String?
   organization       Organization?           @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   email              String                  @unique
+  username           String?                 @unique
   phone              String?                 @unique
   passwordHash       String
   name               String
+  profilePhotoStorageKey String?
   role               UserRole
   status             AccountStatus           @default(ACTIVE)
   isSuperAdmin       Boolean                 @default(false)
   adminPermissions   AdminPermission[]       @default([])
+  supplierPermissions SupplierPermission[]   @default([])
   emailVerifiedAt    DateTime?
   phoneVerifiedAt    DateTime?
   createdAt          DateTime                @default(now())
@@ -369,6 +378,7 @@ model Product {
   slug            String          @unique
   description     String?
   imageUrl        String?
+  images          String[]        @default([])
   packSize        String
   unit            String
   hsnCode         String?
@@ -434,9 +444,12 @@ model ProductOffer {
   leadTimeDays         Int                 @default(3)
   isActive             Boolean             @default(false)
   warehouseCode        String?
+  packSize             String?
+  unit                 String?
+  imageUrl             String?
+  piecesPerCase        Int?
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt
-  serviceAreas         OfferServiceArea[]
   orderLines           OrderLine[]
   movements            InventoryMovement[]
   cartItems            RetailerCartItem[]
@@ -444,16 +457,6 @@ model ProductOffer {
   @@unique([sellerOrganizationId, sellerSku])
   @@index([productId, isActive, source])
   @@index([sellerOrganizationId, isActive])
-}
-
-model OfferServiceArea {
-  id      String       @id @default(cuid())
-  offerId String
-  offer   ProductOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
-  pinCode String
-
-  @@unique([offerId, pinCode])
-  @@index([pinCode])
 }
 
 model RetailerCartItem {
@@ -837,6 +840,15 @@ model ErrorLog {
 
   @@index([createdAt])
   @@index([statusCode, createdAt])
+}
+
+model AuthRateLimitBucket {
+  keyHash         String   @id @db.Char(64)
+  windowStartedAt DateTime @default(now())
+  hitCount        Int      @default(0)
+  updatedAt       DateTime @updatedAt
+
+  @@index([windowStartedAt])
 }
 
 model DatabaseBackup {

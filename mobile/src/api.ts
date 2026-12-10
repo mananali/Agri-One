@@ -55,13 +55,16 @@ export class ApiRequestError extends Error {
   }
 }
 
-export type User = { id: string; name: string; email: string; phone: string | null; phoneVerified?: boolean; role: "RETAILER" | "SUPPLIER" | "ADMIN" };
+export type User = { id: string; name: string; email: string; username?: string | null; phone: string | null; phoneVerified?: boolean; profilePhotoUrl?: string | null; role: "RETAILER" | "SUPPLIER" | "ADMIN" };
 export type Organization = { id: string; name: string; type: "RETAILER" | "SUPPLIER"; businessEntityType?: "PROPRIETOR" | "PRIVATE_LIMITED" | "PARTNERSHIP" | null; verificationStatus: string; email?: string | null; phone?: string | null } | null;
 export type Session = { accessToken: string; user: User; organization: Organization };
 export type Offer = {
   id: string;
   source?: "MARKETPLACE" | "AGRI_ONE_STOCK";
-  serviceAreas?: Array<{ pinCode: string }>;
+  packSize?: string | null;
+  unit?: string | null;
+  imageUrl?: string | null;
+  piecesPerCase?: number | null;
   price: number | string;
   mrp?: number | string | null;
   availableStock: number;
@@ -76,12 +79,13 @@ export type Product = {
   packSize?: string | null;
   unit?: string | null;
   imageUrl?: string | null;
+  images?: string[];
   category: { name: string; slug: string };
   brand?: { name: string } | null;
   offers: Offer[];
 };
 export type MobileHomeTopSelling = { enabled: boolean; title: string; subtitle: string; products: Product[] };
-export type MobileHomeOfferPoster = { id: string; imageUrl: string };
+export type MobileHomeOfferPoster = { id: string; imageUrl: string; title?: string };
 export type MobileHomeProductSection = { enabled: boolean; title: string; productIds: string[] };
 export type MobileHomeProductSections = Record<"pesticides" | "equipment" | "fertilizers" | "seeds", MobileHomeProductSection>;
 export type CatalogBrand = { id: string; name: string; slug: string; description?: string | null; imageUrl?: string | null };

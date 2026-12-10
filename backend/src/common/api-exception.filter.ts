@@ -30,6 +30,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
 
     const body = exception instanceof HttpException ? exception.getResponse() : { statusCode: status, message: 'Request failed' };
+    if (typeof body === 'object' && body !== null && 'retryAfterSeconds' in body && typeof body.retryAfterSeconds === 'number') {
+      response.setHeader('Retry-After', String(body.retryAfterSeconds));
+    }
     response.status(status).json(typeof body === 'string' ? { statusCode: status, message: body } : body);
   }
 }

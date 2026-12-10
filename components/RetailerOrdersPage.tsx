@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AgriSite } from "@/components/AgriSite";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
+import { getApiBase } from "@/lib/api-base";
 
 type RetailerOrder = {
   id: string;
@@ -29,7 +28,7 @@ export function RetailerOrdersPage() {
 
   const refresh = useCallback(async (accessToken: string) => {
     try {
-      const response = await fetch(`${API_BASE}/orders`, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+      const response = await fetch(`${getApiBase()}/orders`, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(Array.isArray(payload.message) ? payload.message.join(" ") : payload.message ?? `Request failed (${response.status})`);
       setOrders(payload as RetailerOrder[]);

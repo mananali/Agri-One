@@ -12,7 +12,7 @@ const withAndroidCleartextTraffic = (config: ExpoConfig, enabled: boolean): Expo
   });
 
 export default ({ config }: ConfigContext): ExpoConfig => {
-  const isDevelopment = process.env.NODE_ENV !== "production";
+  const isDevelopment = process.env.APP_ENV ? process.env.APP_ENV === "development" : process.env.NODE_ENV === "development";
   const plugins = [
     ...(config.plugins ?? []),
     [withAndroidCleartextTraffic, isDevelopment],

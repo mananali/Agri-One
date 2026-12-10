@@ -1,17 +1,30 @@
 import { AgriText as Text } from "../../components/AgriText";
 import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Modal, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { apiRequest, money, type CertificateApplication, type ComplianceDocument, type DeliveryAddress, type Order, type RetailerShopDetails, type Wallet } from "../../src/api";
+import { apiRequest, money, type ComplianceDocument, type DeliveryAddress, type Order, type RetailerShopDetails, type Wallet } from "../../src/api";
 import { useAppStore } from "../../src/store";
 import { colors } from "../../src/theme";
+import { useProfilePhotoSource } from "../../src/use-profile-photo-source";
 
-type RowProps = { icon: string; title: string; value?: string; valueTone?: "green" | "muted"; onPress?: () => void; last?: boolean };
+const APP_DOWNLOAD_URL = process.env.EXPO_PUBLIC_APP_DOWNLOAD_URL?.trim();
+
+const menuIcons = {
+  money: { ios: "creditcard.fill", android: "account_balance_wallet", web: "account_balance_wallet" },
+  orders: { ios: "shippingbox.fill", android: "inventory_2", web: "inventory_2" },
+  address: { ios: "mappin.and.ellipse", android: "location_on", web: "location_on" },
+  statement: { ios: "doc.text.fill", android: "receipt_long", web: "receipt_long" },
+  business: { ios: "building.2.fill", android: "business", web: "business" },
+  license: { ios: "checkmark.seal.fill", android: "verified", web: "verified" },
+  support: { ios: "questionmark.circle.fill", android: "help_outline", web: "help_outline" },
+  settings: { ios: "gearshape.fill", android: "settings", web: "settings" },
+} as const;
+type RowProps = { icon: keyof typeof menuIcons; title: string; value?: string; valueTone?: "green" | "muted"; onPress?: () => void; last?: boolean };
 function MenuRow({ icon, title, value, valueTone = "muted", onPress, last = false }: RowProps) {
   return <Pressable accessibilityRole="button" onPress={onPress} disabled={!onPress} style={({ pressed }) => [styles.row, !last && styles.rowBorder, pressed && styles.pressed]}>
-    <Text style={styles.rowIcon}>{icon}</Text><Text style={styles.rowTitle}>{title}</Text>{!!value && <Text style={[styles.rowValue, valueTone === "green" && styles.rowValueGreen]} numberOfLines={1}>{value}</Text>}<Text style={styles.chevron}>›</Text>
+    <View style={styles.rowIconWrap}><SymbolView name={menuIcons[icon]} size={17} tintColor={colors.greenDark} /></View><Text style={styles.rowTitle}>{title}</Text>{!!value && <Text style={[styles.rowValue, valueTone === "green" && styles.rowValueGreen]} numberOfLines={1}>{value}</Text>}<Text style={styles.chevron}>›</Text>
   </Pressable>;
 }
 function MenuSection({ title, rows }: { title: string; rows: RowProps[] }) {
@@ -20,12 +33,12 @@ function MenuSection({ title, rows }: { title: string; rows: RowProps[] }) {
 
 export default function AccountScreen() {
   const { token, user, organization, notifications, markNotificationRead, signOut, loadingSession } = useAppStore();
+  const profilePhotoSource = useProfilePhotoSource(user?.profilePhotoUrl, token);
   const [orders, setOrders] = useState<Order[]>([]);
   const [documents, setDocuments] = useState<ComplianceDocument[]>([]);
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [addresses, setAddresses] = useState<DeliveryAddress[]>([]);
   const [shopDetails, setShopDetails] = useState<RetailerShopDetails | null>(null);
-  const [applications, setApplications] = useState<CertificateApplication[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [showNotifications, setShowNotifications] = useState(false);
@@ -34,15 +47,14 @@ export default function AccountScreen() {
   const [signOutError, setSignOutError] = useState("");
 
   const loadAccount = useCallback(async () => {
-    if (!token) { setOrders([]); setDocuments([]); setWallet(null); setAddresses([]); setApplications([]); setShopDetails(null); setLoadError(""); return; }
+    if (!token) { setOrders([]); setDocuments([]); setWallet(null); setAddresses([]); setShopDetails(null); setLoadError(""); return; }
     setLoading(true); setLoadError("");
     try {
-      const [orderResult, documentResult, walletResult, addressResult, applicationResult, shopResult] = await Promise.allSettled([
+      const [orderResult, documentResult, walletResult, addressResult, shopResult] = await Promise.allSettled([
         apiRequest<Order[]>("/orders", token),
         apiRequest<ComplianceDocument[]>("/auth/me/documents", token),
         apiRequest<Wallet>("/auth/me/wallet", token),
         user?.role === "RETAILER" ? apiRequest<DeliveryAddress[]>("/orders/addresses", token) : Promise.resolve([] as DeliveryAddress[]),
-        apiRequest<CertificateApplication[]>("/auth/me/certificate-applications", token),
         user?.role === "RETAILER" ? apiRequest<RetailerShopDetails>("/auth/me/shop-details", token) : Promise.resolve(null),
       ]);
       if (orderResult.status === "fulfilled") {
@@ -52,7 +64,6 @@ export default function AccountScreen() {
       if (documentResult.status === "fulfilled") setDocuments(documentResult.value); else setLoadError("Compliance status could not be refreshed.");
       if (walletResult.status === "fulfilled") setWallet(walletResult.value);
       if (addressResult.status === "fulfilled") setAddresses(addressResult.value);
-      if (applicationResult.status === "fulfilled") setApplications(applicationResult.value);
       if (shopResult.status === "fulfilled") setShopDetails(shopResult.value);
     } finally { setLoading(false); }
   }, [token, user?.role]);
@@ -70,28 +81,20 @@ export default function AccountScreen() {
     const document = matchingDocuments[0];
     return document.reviewStatus.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, char => char.toUpperCase());
   };
-  const latestApplication = applications[0];
-  const applicationLabel = latestApplication?.status === "PENDING" ? "Pending" : latestApplication?.status === "APPROVED" ? "Approved" : latestApplication?.status === "NEEDS_CORRECTION" ? "Update needed" : "Apply";
-
   const rows: RowProps[][] = [
     [
-      { icon: "▭", title: "Money", value: wallet ? `${money(wallet.balance)} · ${wallet.coinBalance} Coins` : loading ? "Loading…" : "Open", valueTone: "green", onPress: () => router.push("/account-money") },
-      { icon: "⬡", title: "My Orders", value: loading ? "Loading…" : `${activeOrders.length} Active`, onPress: () => router.push("/(tabs)/orders") },
-      { icon: "⌖", title: "Delivery Addresses", value: loading ? "Loading…" : `${addresses.length} saved`, onPress: () => router.push("/account-addresses") },
-      { icon: "▤", title: "Ledger & Statement", value: "View", onPress: () => router.push("/account-statement") },
-      { icon: "□", title: "My Shop Stock", value: "Manage", valueTone: "green", onPress: () => router.push("/(tabs)/stock") },
-      { icon: "%", title: "Dealer Schemes & Rewards", value: wallet ? `${wallet.coinBalance} points` : "View offers", valueTone: "green", onPress: () => router.push("/schemes") },
+      { icon: "money", title: "Money", value: wallet ? `${money(wallet.balance)} · ${wallet.coinBalance} Coins` : loading ? "Loading…" : "Open", valueTone: "green", onPress: () => router.push("/account-money") },
+      { icon: "orders", title: "My Orders", value: loading ? "Loading…" : `${activeOrders.length} Active`, onPress: () => router.push("/(tabs)/orders") },
+      { icon: "address", title: "Delivery Addresses", value: loading ? "Loading…" : `${addresses.length} saved`, onPress: () => router.push("/account-addresses") },
+      { icon: "statement", title: "Account Statement", value: "View", onPress: () => router.push("/account-statement") },
     ],
     [
-      { icon: "⌂", title: "Shop Details", value: "Edit", valueTone: "green", onPress: () => router.push(token ? "/shop-details" : "/login") },
-      { icon: "▤", title: "Supporting ID", value: documentStatus(/supporting|aadhaar|aadhar|gst|pan|voter/), valueTone: "green", onPress: () => router.push(token ? "/account-documents" : "/login") },
-      { icon: "▤", title: "GSTIN, PAN & Bank Details", value: "Business profile", valueTone: "green", onPress: () => router.push(token ? "/retailer-profile" : "/login") },
-      { icon: "⬡", title: "License", value: documentStatus(/licen/), onPress: () => router.push(token ? { pathname: "/account-documents", params: { tab: "license" } } : "/login") },
-      { icon: "▤", title: "Apply for Principal Certificate", value: applicationLabel, valueTone: "green", onPress: () => router.push(token ? "/account-certificate" : "/login") },
+      { icon: "business", title: "GSTIN, PAN & Bank Details", value: "Business profile", valueTone: "green", onPress: () => router.push(token ? "/retailer-profile" : "/login") },
+      { icon: "license", title: "License", value: documentStatus(/licen/), onPress: () => router.push(token ? { pathname: "/account-documents", params: { tab: "license" } } : "/login") },
     ],
     [
-      { icon: "ⓘ", title: "Help & Support", value: "Contact", valueTone: "green", onPress: () => router.push("/support") },
-      { icon: "⚙", title: "App Settings", onPress: () => router.push("/account-settings") },
+      { icon: "support", title: "Help & Support", value: "Contact", valueTone: "green", onPress: () => router.push("/support") },
+      { icon: "settings", title: "App Settings", onPress: () => router.push("/account-settings") },
     ],
   ];
 
@@ -110,14 +113,47 @@ export default function AccountScreen() {
     }
   };
 
+  const shareAppDownload = async () => {
+    if (!APP_DOWNLOAD_URL) {
+      Alert.alert("Download link is not ready", "Add the public Agri-One app download link before sharing it with retailers.");
+      return;
+    }
+    let downloadUrl: URL;
+    try {
+      downloadUrl = new URL(APP_DOWNLOAD_URL);
+      if (downloadUrl.protocol !== "https:") throw new Error("Use a public HTTPS download link.");
+    } catch (cause) {
+      Alert.alert("Download link is not valid", cause instanceof Error ? cause.message : "Use a public HTTPS download link.");
+      return;
+    }
+
+    const message = "Join Agri-One. Download the retailer app:";
+    try {
+      if (Platform.OS === "web") {
+        if (typeof navigator !== "undefined" && navigator.share) {
+          await navigator.share({ title: "Agri-One Retailer App", text: message, url: downloadUrl.toString() });
+        } else if (typeof navigator !== "undefined" && navigator.clipboard) {
+          await navigator.clipboard.writeText(`${message} ${downloadUrl.toString()}`);
+          Alert.alert("Link copied", "Share the Agri-One download link with a retailer.");
+        } else {
+          Alert.alert(message, downloadUrl.toString());
+        }
+        return;
+      }
+      await Share.share({ title: "Agri-One Retailer App", message: `${message}\n${downloadUrl.toString()}`, url: downloadUrl.toString() });
+    } catch (cause) {
+      if (!(cause instanceof Error && cause.name === "AbortError")) Alert.alert("Could not share the app link", "Please try again.");
+    }
+  };
+
   if (loadingSession) return <SafeAreaView style={styles.safe}><ActivityIndicator color={colors.green} /></SafeAreaView>;
   return <SafeAreaView style={styles.safe} edges={["top"]}>
-    <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={loading} onRefresh={loadAccount} tintColor={colors.green} />}>
-      <View style={styles.topBar}><Text style={styles.pageTitle}>Account</Text><View style={styles.topActions}><Pressable accessibilityRole="button" accessibilityLabel={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} onPress={() => setShowNotifications(value => !value)} style={styles.topButton}><SymbolView name={{ ios: "bell.fill", android: "notifications", web: "notifications" }} size={23} tintColor="#171717" />{unreadCount > 0 && <View style={styles.notificationDot} />}</Pressable><Pressable accessibilityRole="button" accessibilityLabel="App settings" onPress={() => router.push("/account-settings")} style={styles.topButton}><SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={24} tintColor="#171717" /></Pressable></View></View>
+    <View style={styles.topBar}><Text style={styles.pageTitle}>Account</Text><View style={styles.topActions}><Pressable accessibilityRole="button" accessibilityLabel={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} onPress={() => setShowNotifications(value => !value)} style={styles.topButton}><SymbolView name={{ ios: "bell.fill", android: "notifications", web: "notifications" }} size={23} tintColor="#171717" />{unreadCount > 0 && <View style={styles.notificationDot} />}</Pressable><Pressable accessibilityRole="button" accessibilityLabel="App settings" onPress={() => router.push("/account-settings")} style={styles.topButton}><SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={24} tintColor="#171717" /></Pressable></View></View>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={loading} onRefresh={loadAccount} tintColor={colors.green} />}>
       {showNotifications && <View style={styles.notificationPanel}>{notifications.filter(item => !item.readAt).slice(0, 4).map(item => <Pressable key={item.id} onPress={() => void markNotificationRead(item.notification.id)} style={styles.notificationItem}><Text style={styles.notificationTitle}>{item.notification.title}</Text><Text style={styles.notificationBody}>{item.notification.body}</Text></Pressable>)}{!unreadCount && <Text style={styles.notificationEmpty}>You’re all caught up.</Text>}</View>}
       <View style={styles.profileCard}>
         <View style={styles.profileIdentityRow}>
-          <View style={styles.avatarOuter}><View style={styles.avatar}><Text style={styles.avatarText}>{initials}</Text></View><View style={styles.avatarRing} /></View>
+          <View style={styles.avatarOuter}><View style={styles.avatar}>{profilePhotoSource ? <Image source={profilePhotoSource} style={styles.avatarPhoto} resizeMode="cover" /> : <Text style={styles.avatarText}>{initials}</Text>}</View><View style={styles.avatarRing} /></View>
           <View style={styles.profileInfo}>
             <Text numberOfLines={1} style={styles.profileName}>{user?.name ?? "Retailer name"}</Text>
             <Text numberOfLines={1} style={styles.businessName}>{organization?.name ?? "Shop name not added"}</Text>
@@ -127,7 +163,7 @@ export default function AccountScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" onPress={() => router.push(token ? "/account-details" : "/login")} style={({ pressed }) => [styles.editProfileButton, pressed && styles.pressed]}><SymbolView name={{ ios: "pencil", android: "edit", web: "edit" }} size={22} tintColor={colors.green} /></Pressable>
         <View style={styles.profileBadges}><View style={[styles.verificationBadge, organization?.verificationStatus === "APPROVED" ? styles.verifiedBadge : styles.pendingBadge]}><Text style={[styles.verificationText, organization?.verificationStatus === "APPROVED" ? styles.verifiedText : styles.pendingText]}>{organization?.verificationStatus === "APPROVED" ? "✓  KYC Verified" : `•  ${organization?.verificationStatus?.replaceAll("_", " ") ?? "Verification pending"}`}</Text></View><View style={styles.partnerBadge}><Text style={styles.partnerText}>★  Agri-One Partner</Text></View></View>
       </View>
-      <Pressable onPress={() => router.push("/(tabs)/business")} style={({ pressed }) => [styles.businessBanner, pressed && styles.pressed]}><View style={styles.bannerIcon}><SymbolView name={{ ios: "person.2.fill", android: "group", web: "group" }} size={27} tintColor="#FFFFFF" /></View><View style={styles.bannerCopy}><Text style={styles.bannerTitle}>Refer a retailer, earn 100 coins</Text><Text style={styles.bannerSubtitle}>Invite other retailers to Agri-One</Text></View><SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} size={22} tintColor="#FFFFFF" /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Share Agri-One app download link" onPress={() => void shareAppDownload()} style={({ pressed }) => [styles.businessBanner, pressed && styles.pressed]}><View style={styles.bannerIcon}><SymbolView name={{ ios: "person.2.fill", android: "group", web: "group" }} size={27} tintColor="#FFFFFF" /></View><View style={styles.bannerCopy}><Text style={styles.bannerTitle}>Refer a retailer, earn 100 coins</Text><Text style={styles.bannerSubtitle}>Share the Agri-One app download link</Text></View><SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} size={22} tintColor="#FFFFFF" /></Pressable>
       <MenuSection title="Shop & Orders" rows={rows[0]} />
       <MenuSection title="Compliance & Documents" rows={rows[1]} />
       <MenuSection title="App & Support" rows={rows[2]} />
@@ -157,58 +193,60 @@ export default function AccountScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.canvas },
+  scroll: { flex: 1 },
   content: { paddingHorizontal: 16, paddingBottom: 22 },
-  topBar: { minHeight: 76, marginHorizontal: -16, marginBottom: 12, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.white },
+  topBar: { height: 52, flexShrink: 0, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#E7ECE8", backgroundColor: colors.white, zIndex: 2, elevation: 3 },
   pageTitle: { color: "#111111", fontSize: 30, fontWeight: "900", letterSpacing: -.7 },
-  topActions: { flexDirection: "row", gap: 10 },
-  topButton: { width: 48, height: 48, borderRadius: 25, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#DCEBDD", backgroundColor: colors.white },
+  topActions: { flexDirection: "row", gap: 8 },
+  topButton: { width: 38, height: 38, borderRadius: 20, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#DCEBDD", backgroundColor: colors.white },
   topIcon: { color: "#171717", fontSize: 24 },
   bellIcon: { color: "#171717", fontSize: 23 },
   notificationDot: { position: "absolute", top: 10, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: "#D72B48" },
   notificationPanel: { marginBottom: 12, paddingHorizontal: 15, borderRadius: 14, backgroundColor: colors.white },
   notificationItem: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#DCEBDD" },
-  notificationTitle: { color: "#202020", fontSize: 13, fontWeight: "800" },
-  notificationBody: { marginTop: 3, color: "#777777", fontSize: 11 },
-  notificationEmpty: { paddingVertical: 14, color: "#777777", fontSize: 12 },
-  profileCard: { position: "relative", marginTop: 0, padding: 19, paddingTop: 22, paddingBottom: 20, borderWidth: 1, borderColor: colors.line, borderRadius: 20, backgroundColor: colors.white, shadowColor: colors.shadow, shadowOpacity: 0.035, shadowRadius: 7, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  notificationTitle: { color: "#202020", fontSize: 14, fontWeight: "800" },
+  notificationBody: { marginTop: 3, color: "#626D65", fontSize: 12, fontWeight: "600" },
+  notificationEmpty: { paddingVertical: 14, color: "#626D65", fontSize: 13, fontWeight: "600" },
+  profileCard: { position: "relative", marginTop: 0, padding: 8, paddingTop: 8, paddingBottom: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 14, backgroundColor: colors.white, shadowColor: colors.shadow, shadowOpacity: 0.035, shadowRadius: 7, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   profileIdentityRow: { flexDirection: "row", alignItems: "center" },
   pressed: { opacity: .82 },
-  avatarOuter: { width: 82, height: 82, alignItems: "center", justifyContent: "center" },
-  avatar: { width: 72, height: 72, borderRadius: 38, alignItems: "center", justifyContent: "center", backgroundColor: colors.greenDark },
-  avatarText: { color: colors.white, fontSize: 27, fontWeight: "900" },
-  avatarRing: { position: "absolute", width: 82, height: 82, borderWidth: 3, borderColor: "#D4A900", borderRadius: 43 },
-  profileInfo: { flex: 1, paddingLeft: 14, paddingRight: 35, minWidth: 0 },
-  profileName: { color: "#171717", fontSize: 23, fontWeight: "900", letterSpacing: -.3 },
-  businessName: { marginTop: 4, color: "#242424", fontSize: 16, fontWeight: "600" },
-  profileMeta: { marginTop: 6, color: "#777777", fontSize: 13 },
-  editProfileButton: { position: "absolute", top: 21, right: 20, width: 48, height: 48, alignItems: "center", justifyContent: "center", borderRadius: 25, borderWidth: 1, borderColor: "#DCEBDD", backgroundColor: colors.white },
+  avatarOuter: { width: 50, height: 50, alignItems: "center", justifyContent: "center" },
+  avatar: { width: 43, height: 43, borderRadius: 23, alignItems: "center", justifyContent: "center", backgroundColor: colors.greenDark },
+  avatarText: { color: colors.white, fontSize: 18, fontWeight: "900" },
+  avatarPhoto: { width: 43, height: 43, borderRadius: 23 },
+  avatarRing: { position: "absolute", width: 50, height: 50, borderWidth: 2, borderColor: "#D4A900", borderRadius: 27 },
+  profileInfo: { flex: 1, paddingLeft: 8, paddingRight: 31, minWidth: 0 },
+  profileName: { color: "#14291D", fontSize: 18, lineHeight: 23, fontWeight: "900", letterSpacing: -.3 },
+  businessName: { marginTop: 1, color: "#263D30", fontSize: 14, lineHeight: 18, fontWeight: "800" },
+  profileMeta: { marginTop: 3, color: "#526258", fontSize: 11, lineHeight: 15, fontWeight: "700" },
+  editProfileButton: { position: "absolute", top: 7, right: 8, width: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: 18, borderWidth: 1, borderColor: "#DCEBDD", backgroundColor: colors.white },
   editGlyph: { color: colors.green, fontSize: 23, fontWeight: "700" },
-  profileBadges: { marginTop: 20, flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  verificationBadge: { alignSelf: "flex-start", paddingHorizontal: 11, paddingVertical: 7, borderRadius: 18, borderWidth: 1 },
+  profileBadges: { marginTop: 6, flexDirection: "row", flexWrap: "wrap", gap: 5 },
+  verificationBadge: { alignSelf: "flex-start", paddingHorizontal: 7, paddingVertical: 3, borderRadius: 14, borderWidth: 1 },
   verifiedBadge: { borderColor: "#B8E2CE", backgroundColor: "#ECF9F2" },
   pendingBadge: { borderColor: "#EAD9A7", backgroundColor: "#FFF9E9" },
   verificationText: { fontSize: 11, fontWeight: "900", textTransform: "capitalize" },
   verifiedText: { color: "#148157" },
   pendingText: { color: "#92742A" },
-  partnerBadge: { alignSelf: "flex-start", paddingHorizontal: 11, paddingVertical: 7, borderWidth: 1, borderColor: "#E9D48C", borderRadius: 18, backgroundColor: "#FFF9E8" },
-  partnerText: { color: "#9A7712", fontSize: 11, fontWeight: "900" },
-  businessBanner: { minHeight: 76, marginTop: 16, paddingHorizontal: 16, paddingVertical: 13, flexDirection: "row", alignItems: "center", borderRadius: 17, backgroundColor: "#00623E" },
-  bannerIcon: { width: 48, height: 48, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: "#137751" },
+  partnerBadge: { alignSelf: "flex-start", paddingHorizontal: 7, paddingVertical: 3, borderWidth: 1, borderColor: "#E9D48C", borderRadius: 14, backgroundColor: "#FFF9E8" },
+  partnerText: { color: "#87670A", fontSize: 11, fontWeight: "900" },
+  businessBanner: { minHeight: 62, marginTop: 12, paddingHorizontal: 13, paddingVertical: 9, flexDirection: "row", alignItems: "center", borderRadius: 15, backgroundColor: "#00623E" },
+  bannerIcon: { width: 40, height: 40, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: "#137751" },
   bannerIconText: { color: colors.white, fontSize: 24, fontWeight: "900" },
-  bannerCopy: { flex: 1, marginLeft: 13 },
-  bannerTitle: { color: colors.white, fontSize: 16, fontWeight: "900" },
-  bannerSubtitle: { marginTop: 4, color: "#C8E2D4", fontSize: 12 },
+  bannerCopy: { flex: 1, marginLeft: 10 },
+  bannerTitle: { color: colors.white, fontSize: 16, lineHeight: 20, fontWeight: "900" },
+  bannerSubtitle: { marginTop: 3, color: "#E0F2E7", fontSize: 12, lineHeight: 16, fontWeight: "700" },
   bannerArrow: { color: colors.white, fontSize: 28 },
-  section: { marginTop: 22 },
-  sectionTitle: { marginBottom: 10, color: "#1E221F", fontSize: 17, fontWeight: "900", letterSpacing: -.2 },
-  menuCard: { overflow: "hidden", borderWidth: 1, borderColor: "#E6E8E6", borderRadius: 16, backgroundColor: colors.white },
-  row: { minHeight: 57, paddingHorizontal: 15, flexDirection: "row", alignItems: "center" },
+  section: { marginTop: 16 },
+  sectionTitle: { marginBottom: 8, color: "#1E221F", fontSize: 17, fontWeight: "900", letterSpacing: -.2 },
+  menuCard: { overflow: "hidden", borderWidth: 1, borderColor: "#E1E8E2", borderRadius: 14, backgroundColor: colors.white },
+  row: { minHeight: 48, paddingHorizontal: 13, paddingVertical: 6, flexDirection: "row", alignItems: "center" },
   rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#DCEBDD" },
-  rowIcon: { width: 28, color: "#1D2620", fontSize: 19, textAlign: "left" },
-  rowTitle: { flex: 1, marginLeft: 8, color: "#202521", fontSize: 13, fontWeight: "600" },
-  rowValue: { maxWidth: "36%", color: "#79827C", fontSize: 10, fontWeight: "700", textAlign: "right", textTransform: "capitalize" },
-  rowValueGreen: { color: colors.green },
-  chevron: { marginLeft: 9, color: "#9AA19C", fontSize: 23, lineHeight: 26 },
+  rowIconWrap: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "#EDF6EF" },
+  rowTitle: { flex: 1, marginLeft: 9, color: "#202521", fontSize: 13, lineHeight: 17, fontWeight: "700" },
+  rowValue: { maxWidth: "36%", color: "#68746C", fontSize: 10, lineHeight: 14, fontWeight: "800", textAlign: "right", textTransform: "capitalize" },
+  rowValueGreen: { color: colors.green, fontWeight: "900" },
+  chevron: { marginLeft: 7, color: "#9AA19C", fontSize: 20, lineHeight: 23 },
   signOut: { minHeight: 48, marginTop: 18, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#F0D7D2", borderRadius: 12, backgroundColor: "#FFF9F8" },
   signOutText: { color: "#B4493A", fontSize: 12, fontWeight: "800" },
   signOutOverlay: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: "#00000066" },
@@ -222,5 +260,5 @@ const styles = StyleSheet.create({
   signOutConfirmButton: { minWidth: 106, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 11, backgroundColor: colors.green },
   signOutConfirmText: { color: colors.white, fontSize: 14, fontWeight: "800" },
   disabled: { opacity: 0.6 },
-  footer: { paddingVertical: 18, color: "#9AA29D", fontSize: 9, fontWeight: "700", textAlign: "center" },
+  footer: { paddingVertical: 18, color: "#768179", fontSize: 10, fontWeight: "700", textAlign: "center" },
 });

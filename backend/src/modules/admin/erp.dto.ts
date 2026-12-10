@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 export class PurchaseOrderLineDto {
   @IsString() @MaxLength(100) productId!: string;
@@ -28,6 +28,18 @@ export class CreateCashAccountDto {
   @IsOptional() @IsString() @MaxLength(120) bankName?: string;
   @IsOptional() @Matches(/^\d{4}$/) accountNumberLast4?: string;
   @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999) openingBalance = 0;
+}
+
+export class CashBankAccountStatusDto {
+  @IsBoolean() isActive!: boolean;
+}
+
+export class CashAccountTransferDto {
+  @IsString() @MaxLength(100) fromAccountId!: string;
+  @IsString() @MaxLength(100) toAccountId!: string;
+  @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(9999999999) amount!: number;
+  @IsOptional() @IsString() @MaxLength(120) reference?: string;
+  @IsOptional() @IsString() @MaxLength(1000) note?: string;
 }
 
 export class RetailerCollectionDto {

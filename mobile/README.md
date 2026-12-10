@@ -1,6 +1,6 @@
 # Agri-One Mobile App
 
-Expo app for product discovery, retailer purchasing, supplier order handling, and admin catalogue and business review. Public company, service, category, brand, FAQ, contact, privacy, and terms pages are also included. When the backend is offline, the app displays sample catalogue listings; sample items cannot be checked out.
+Expo app for product discovery, retailer purchasing, supplier order handling, and admin catalogue and business review. Catalogue products, categories, brands, promotions, homepage posters and featured product rows come from the same API and database used by the website. When the API is offline, the app shows an unavailable state instead of sample prices or stock.
 
 ## Run locally
 
@@ -20,7 +20,9 @@ In development, the app discovers the current host serving Expo and uses its por
 
 Admin accounts use the same responsive web admin panel as desktop users. Set `EXPO_PUBLIC_ADMIN_URL` to the website's `/admin` URL when it is hosted separately from the API. If unset, the app derives the local website address from `EXPO_PUBLIC_API_URL`.
 
-Retailer checkout requires an approved retailer organization and an offer available for the entered PIN code. Payments and delivery-provider integrations are not connected.
+The retailer referral banner shares the public app download page. Set `EXPO_PUBLIC_APP_DOWNLOAD_URL` to an HTTPS Play Store URL or publicly hosted APK download URL in the build environment (and in `mobile/.env.local` for local preview). A local `localhost` or LAN address is not reachable by retailers outside that network.
+
+Retailer checkout requires an approved retailer organization and an eligible offer. Product ordering is not restricted by delivery PIN code; the PIN code is collected as part of the delivery address. Payments and delivery-provider integrations are not connected.
 
 ## Typography
 

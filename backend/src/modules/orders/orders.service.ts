@@ -37,7 +37,6 @@ export class OrdersService {
           include: {
             product: { include: { category: true, brand: true } },
             seller: { select: { id: true, name: true } },
-            serviceAreas: { select: { pinCode: true } },
           },
         },
       },
@@ -183,7 +182,7 @@ export class OrdersService {
         return await this.prisma.$transaction(async (tx) => {
         const offers = await tx.productOffer.findMany({
           where: { id: { in: [...requested.keys()] }, isActive: true, product: { status: ProductStatus.APPROVED }, seller: { verificationStatus: VerificationStatus.APPROVED } },
-          include: { product: { select: { name: true, taxRate: true, taxInclusivePrice: true, hsnCode: true, status: true } }, serviceAreas: { select: { pinCode: true } } },
+          include: { product: { select: { name: true, packSize: true, unit: true, taxRate: true, taxInclusivePrice: true, hsnCode: true, status: true } } },
         });
         if (offers.length !== requested.size) throw new BadRequestException('One or more offers are unavailable');
 
@@ -207,7 +206,6 @@ export class OrdersService {
         let discountTotal = new Prisma.Decimal(0);
         for (const offer of offers) {
           const quantity = requested.get(offer.id)!;
-          if (!offer.serviceAreas.some((area) => area.pinCode === dto.deliveryPinCode)) throw new BadRequestException(`${offer.product.name} is not listed as available in PIN code ${dto.deliveryPinCode}`);
           if (quantity < offer.minimumOrderQuantity) throw new BadRequestException(`${offer.product.name} requires a minimum order quantity of ${offer.minimumOrderQuantity}`);
           if (offer.stockOnHand - offer.reservedQuantity < quantity) throw new ConflictException(`Insufficient available stock for ${offer.product.name}`);
           const reservation = await tx.productOffer.updateMany({
@@ -233,7 +231,8 @@ export class OrdersService {
           // a distinct fulfillment/order reference for tracking after checkout.
           const groupKey = `${offer.id}:${offer.source}:${offer.sellerOrganizationId}:${offer.warehouseCode ?? ''}`;
           const group = groups.get(groupKey) ?? { sellerOrganizationId: offer.sellerOrganizationId, source: offer.source, lines: [], subtotal: new Prisma.Decimal(0), taxTotal: new Prisma.Decimal(0) };
-          group.lines.push({ offer: { id: offer.id, sellerOrganizationId: offer.sellerOrganizationId, source: offer.source, sellerSku: offer.sellerSku, price: offer.price, taxRate, commissionRate: offer.commissionRate, productName: offer.product.name, productStatus: offer.product.status, hsnCode: offer.product.hsnCode, taxInclusivePrice: offer.product.taxInclusivePrice }, quantity, discountAmount, taxableAmount, taxAmount: tax, cgstAmount, sgstAmount, igstAmount });
+          const selectedPack = [offer.packSize || offer.product.packSize, offer.unit || offer.product.unit].filter(Boolean).join(' ').trim();
+          group.lines.push({ offer: { id: offer.id, sellerOrganizationId: offer.sellerOrganizationId, source: offer.source, sellerSku: offer.sellerSku, price: offer.price, taxRate, commissionRate: offer.commissionRate, productName: selectedPack ? `${offer.product.name} · ${selectedPack}` : offer.product.name, productStatus: offer.product.status, hsnCode: offer.product.hsnCode, taxInclusivePrice: offer.product.taxInclusivePrice }, quantity, discountAmount, taxableAmount, taxAmount: tax, cgstAmount, sgstAmount, igstAmount });
           group.subtotal = group.subtotal.add(taxableAmount);
           group.taxTotal = group.taxTotal.add(tax);
           groups.set(groupKey, group);

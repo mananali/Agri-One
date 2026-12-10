@@ -5,11 +5,13 @@ import { CertificateApplicationStatus, Prisma, UserRole, VerificationStatus } fr
 import { compare, hash } from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import { access, mkdir, unlink, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LoginDto, PrincipalCertificateApplicationDto, RegisterDto, RetailerBusinessProfileDto, UpdateProfileDto } from './auth.dto';
 import { UpdateShopDetailsDto } from './shop-details.dto';
 import { decryptSensitive, encryptSensitive } from '../../common/sensitive-fields';
+
+const privateUploadsRoot = resolve(process.env.PRIVATE_UPLOADS_DIR || join(process.cwd(), 'private-uploads'));
 
 @Injectable()
 export class AuthService {
@@ -36,13 +38,17 @@ export class AuthService {
 
   async login(dto: LoginDto) {
     const identifier = dto.email.trim();
-    const isAdminAlias = identifier.toLowerCase() === 'admin';
-    const isCodeEnv = ['codeenv', 'codeenv@agri-one.local'].includes(identifier.toLowerCase());
+    const normalizedIdentifier = identifier.toLowerCase();
+    const isAdminAlias = normalizedIdentifier === 'admin';
+    const isCodeEnv = ['codeenv', 'codeenv@agri-one.local'].includes(normalizedIdentifier);
+    const usernameUser = identifier.includes('@') ? null : await this.prisma.user.findUnique({ where: { username: normalizedIdentifier }, include: { organization: true } });
     if (!isAdminAlias && !isCodeEnv && !identifier.includes('@')) throw new UnauthorizedException('Email or password is incorrect');
-    const email = isAdminAlias ? 'admin@agri-one.local' : isCodeEnv ? 'codeenv@agri-one.local' : identifier.toLowerCase();
-    const user = await this.prisma.user.findUnique({ where: { email }, include: { organization: true } });
+    const configuredAdminEmail = this.config.get<string>('ADMIN_EMAIL')?.trim().toLowerCase();
+    const developmentAdminEmail = this.config.get<string>('NODE_ENV') === 'production' ? 'admin@agri-one.local' : 'codeenv@agri-one.local';
+    const email = isAdminAlias ? configuredAdminEmail || developmentAdminEmail : isCodeEnv ? 'codeenv@agri-one.local' : normalizedIdentifier;
+    const user = usernameUser ?? await this.prisma.user.findUnique({ where: { email }, include: { organization: true } });
     if (isAdminAlias && user?.role !== UserRole.ADMIN) throw new UnauthorizedException('Email or password is incorrect');
-    const password = isCodeEnv && user?.role === UserRole.ADMIN ? dto.password.toLowerCase() : dto.password;
+    const password = user?.email === 'codeenv@agri-one.local' && user.role === UserRole.ADMIN ? dto.password.toLowerCase() : dto.password;
     if (!user || !(await compare(password, user.passwordHash)) || user.status !== 'ACTIVE') {
       throw new UnauthorizedException('Email or password is incorrect');
     }
@@ -77,6 +83,37 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, include: { organization: true } });
     if (!user || user.status !== 'ACTIVE') throw new UnauthorizedException();
     return { user: this.safeUser(user), organization: this.safeOrganization(user.organization) };
+  }
+
+  async uploadProfilePhoto(userId: string, file: { mimetype: string; buffer: Buffer }) {
+    const current = await this.prisma.user.findUnique({ where: { id: userId }, select: { profilePhotoStorageKey: true } });
+    if (!current) throw new UnauthorizedException();
+    const extensionByMime: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+    const extension = extensionByMime[file.mimetype];
+    if (!extension) throw new BadRequestException('Only JPG, PNG, and WebP photos are supported');
+    const storageKey = `${randomUUID()}${extension}`;
+    const directory = join(privateUploadsRoot, 'profile-photos');
+    await mkdir(directory, { recursive: true });
+    const path = join(directory, storageKey);
+    await writeFile(path, file.buffer, { flag: 'wx' });
+    try {
+      const user = await this.prisma.user.update({ where: { id: userId }, data: { profilePhotoStorageKey: storageKey }, select: { updatedAt: true } });
+      if (current.profilePhotoStorageKey) await unlink(join(directory, basename(current.profilePhotoStorageKey))).catch(() => undefined);
+      return { profilePhotoUrl: `/auth/me/profile-photo?v=${user.updatedAt.getTime()}` };
+    } catch (error) {
+      await unlink(path).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async getProfilePhoto(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { profilePhotoStorageKey: true } });
+    if (!user?.profilePhotoStorageKey) throw new NotFoundException('Profile photo not found');
+    const storageKey = basename(user.profilePhotoStorageKey);
+    const path = join(privateUploadsRoot, 'profile-photos', storageKey);
+    try { await access(path); } catch { throw new NotFoundException('Profile photo file is unavailable'); }
+    const mimeType = storageKey.endsWith('.png') ? 'image/png' : storageKey.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+    return { path, mimeType };
   }
 
   async updateProfile(userId: string, organizationId: string | null, dto: UpdateProfileDto) {
@@ -210,7 +247,7 @@ export class AuthService {
     if (!extension) throw new BadRequestException('Only PDF, JPG, and PNG files are supported');
     if (documentType !== 'LICENSE' && documentType !== 'SUPPORTING_ID' && file.mimetype === 'application/pdf') throw new BadRequestException('Identity document uploads must be JPG or PNG photos');
     const storageKey = `${randomUUID()}${extension}`;
-    const directory = join(process.cwd(), 'private-uploads', 'compliance');
+    const directory = join(privateUploadsRoot, 'compliance');
     await mkdir(directory, { recursive: true });
     const path = join(directory, storageKey);
     await writeFile(path, file.buffer, { flag: 'wx' });
@@ -230,7 +267,7 @@ export class AuthService {
     await this.assertOrganizationMembership(userId, organizationId);
     const document = await this.prisma.kycDocument.findFirst({ where: { id: documentId, organizationId: organizationId! }, select: { storageKey: true, originalName: true, mimeType: true } });
     if (!document) throw new NotFoundException('Document not found');
-    const path = join(process.cwd(), 'private-uploads', 'compliance', document.storageKey);
+    const path = join(privateUploadsRoot, 'compliance', document.storageKey);
     try { await access(path); } catch { throw new NotFoundException('Document file is unavailable'); }
     return { path, originalName: basename(document.originalName), mimeType: document.mimeType };
   }
@@ -241,7 +278,7 @@ export class AuthService {
     if (!document) throw new NotFoundException('Document not found');
     if (document.reviewStatus !== VerificationStatus.PENDING && document.reviewStatus !== VerificationStatus.NEEDS_CORRECTION) throw new ConflictException('Reviewed documents cannot be deleted');
     await this.prisma.kycDocument.delete({ where: { id: documentId } });
-    await unlink(join(process.cwd(), 'private-uploads', 'compliance', document.storageKey)).catch(() => undefined);
+    await unlink(join(privateUploadsRoot, 'compliance', document.storageKey)).catch(() => undefined);
     return { id: documentId, deleted: true };
   }
 
@@ -279,8 +316,8 @@ export class AuthService {
     return { accessToken, tokenType: 'Bearer', expiresIn: this.config.get<string>('JWT_EXPIRES_IN') ?? '1d' };
   }
 
-  private safeUser(user: { id: string; email: string; name: string; phone: string | null; phoneVerifiedAt: Date | null; role: UserRole }) {
-    return { id: user.id, email: user.email, name: user.name, phone: user.phone, phoneVerified: !!user.phoneVerifiedAt, role: user.role };
+  private safeUser(user: { id: string; email: string; username: string | null; name: string; phone: string | null; phoneVerifiedAt: Date | null; profilePhotoStorageKey: string | null; updatedAt: Date; role: UserRole }) {
+    return { id: user.id, email: user.email, username: user.username, name: user.name, phone: user.phone, phoneVerified: !!user.phoneVerifiedAt, profilePhotoUrl: user.profilePhotoStorageKey ? `/auth/me/profile-photo?v=${user.updatedAt.getTime()}` : null, role: user.role };
   }
 
   private safeOrganization(organization: { id: string; name: string; type: string; businessEntityType: string | null; verificationStatus: string; email: string | null; phone: string | null } | null) {

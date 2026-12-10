@@ -28,7 +28,7 @@ export class RegisterDto {
 }
 
 export class LoginDto {
-  @ApiProperty({ example: 'owner@example.in or CodeEnv' })
+  @ApiProperty({ example: 'owner@example.in, Admin, or CodeEnv' })
   @IsString() @MinLength(3) @MaxLength(254)
   email!: string;
 

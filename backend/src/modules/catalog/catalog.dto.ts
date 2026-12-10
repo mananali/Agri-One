@@ -11,8 +11,6 @@ export class CatalogQueryDto {
   brand?: string;
   @ApiPropertyOptional() @IsOptional() @IsString()
   source?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(6)
-  pinCode?: string;
   @ApiPropertyOptional({ default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1)
   page = 1;
   @ApiPropertyOptional({ default: 20, maximum: 100 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100)
@@ -31,7 +29,6 @@ export class CreateSupplierProductDto {
   @Type(() => Number) @IsInt() @Min(0) initialStock!: number;
   @Type(() => Number) @Min(0) price!: number;
   @IsOptional() @Type(() => Number) @Min(0) mrp?: number;
-  @IsOptional() @IsString({ each: true }) servicePinCodes?: string[];
 }
 
 export class AdjustStockDto {
