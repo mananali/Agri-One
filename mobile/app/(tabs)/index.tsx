@@ -1,6 +1,6 @@
 import { AgriText as Text, AgriTextInput as TextInput } from "../../components/AgriText";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Easing, Image, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Animated, Easing, Image, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -82,7 +82,7 @@ function HomeOfferSection({ posters, onShopFertilizers }: { posters: MobileHomeO
   const { width } = useWindowDimensions();
   const carouselWidth = Math.max(0, width - 32);
   const carouselHeight = carouselWidth * 170 / 420;
-  const carouselRef = useRef<ScrollView>(null);
+  const carouselRef = useRef<ScrollViewInstance | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {

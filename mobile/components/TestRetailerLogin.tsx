@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
@@ -43,7 +43,7 @@ export function TestRetailerLogin({ verificationPhoneNumber }: { verificationPho
   const [otpSent, setOtpSent] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
   const [secondsRemaining, setSecondsRemaining] = useState(60);
-  const verificationInput = useRef<TextInput>(null);
+  const verificationInput = useRef<TextInputInstance | null>(null);
 
   useEffect(() => {
     if (!verificationPhoneNumber) return;

@@ -3,8 +3,8 @@ import {
   StyleSheet,
   Text as NativeText,
   TextInput as NativeTextInput,
-  type Text as NativeTextInstance,
-  type TextInput as NativeTextInputInstance,
+  type TextInstance,
+  type TextInputInstance,
   type TextInputProps,
   type TextProps,
   type TextStyle,
@@ -83,11 +83,11 @@ function textStyle(style: StyleProp<TextStyle>, children: ReactNode, variant?: T
 
 type AgriTextProps = TextProps & { variant?: TypographyVariant };
 
-export const AgriText = forwardRef<NativeTextInstance, AgriTextProps>(function AgriText({ children, style, variant, ...props }, ref) {
+export const AgriText = forwardRef<TextInstance, AgriTextProps>(function AgriText({ children, style, variant, ...props }, ref) {
   return <NativeText ref={ref} {...props} style={textStyle(style, children, variant)}>{children}</NativeText>;
 });
 
-export const AgriTextInput = forwardRef<NativeTextInputInstance, TextInputProps>(function AgriTextInput({ style, placeholderTextColor, ...props }, ref) {
+export const AgriTextInput = forwardRef<TextInputInstance, TextInputProps>(function AgriTextInput({ style, placeholderTextColor, ...props }, ref) {
   const inputText = [props.value, props.defaultValue, props.placeholder].filter(value => value !== undefined).join(" ");
   return <NativeTextInput
     ref={ref}

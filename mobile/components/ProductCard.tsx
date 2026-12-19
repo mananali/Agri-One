@@ -1,6 +1,6 @@
 import { AgriText as Text } from "./AgriText";
 import { useMemo, useRef, useState } from "react";
-import { Alert, Animated, Easing, Image, Modal, Pressable, StyleSheet, useWindowDimensions, View, type ImageSourcePropType } from "react-native";
+import { Alert, Animated, Easing, Image, Modal, Pressable, StyleSheet, useWindowDimensions, View, type ImageSourcePropType, type ViewInstance } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { imageSource, money, type Offer, type Product } from "../src/api";
@@ -33,7 +33,7 @@ export function ProductCard({ product, cardWidth }: { product: Product; cardWidt
   const [hovered, setHovered] = useState(false);
   const [addHovered, setAddHovered] = useState(false);
   const [flyingImage, setFlyingImage] = useState<{ left: number; top: number; size: number; deltaX: number; deltaY: number } | null>(null);
-  const imageWrapRef = useRef<View>(null);
+  const imageWrapRef = useRef<ViewInstance | null>(null);
   const flightProgress = useRef(new Animated.Value(0)).current;
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -85,5 +85,5 @@ const styles = StyleSheet.create({
   hovered: { zIndex: 2, borderColor: colors.green, shadowOpacity: .14, shadowRadius: 11, elevation: 4, transform: [{ scale: 1.015 }] }, pressed: { opacity: .94, transform: [{ scale: .985 }] }, imageWrap: { height: 104, overflow: "hidden", backgroundColor: "#F1F7EF", alignItems: "center", justifyContent: "center" }, image: { width: "100%", height: "100%", transform: [{ scale: 1.25 }] }, save: { position: "absolute", top: 8, right: 8, width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFFE8" }, saveText: { color: "#758277", fontSize: 16 }, saved: { color: colors.red },
   badge: { position: "absolute", top: 10, left: 10, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 20, backgroundColor: "#EAF6EC" }, badgeOut: { backgroundColor: "#FCEBE8" }, badgeText: { color: colors.green, fontSize: 9, fontWeight: "800" }, badgeTextOut: { color: colors.red },
   body: { padding: 8 }, name: { minHeight: 40, marginTop: 0, color: colors.dark, fontSize: 16, lineHeight: 21, fontWeight: "800" }, priceRow: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 4 }, price: { color: colors.dark, fontSize: 16, fontWeight: "900" }, mrp: { color: "#7B8B7E", fontSize: 12, textDecorationLine: "line-through" }, add: { height: 36, marginTop: 6, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: colors.green }, addHover: { backgroundColor: "#0A8A50", shadowColor: colors.greenDark, shadowOpacity: 0.2, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 3, transform: [{ scale: 1.025 }] }, addPressed: { backgroundColor: "#B8440C", transform: [{ scale: 0.98 }] }, addDisabled: { backgroundColor: "#F1F3F1" }, addText: { color: colors.white, fontSize: 13, fontWeight: "900" }, addTextDisabled: { color: "#89958D" },
-  flightOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 10000, elevation: 10000 }, flyingImage: { position: "absolute", zIndex: 10001, elevation: 10001 },
+  flightOverlay: { ...StyleSheet.absoluteFill, zIndex: 10000, elevation: 10000 }, flyingImage: { position: "absolute", zIndex: 10001, elevation: 10001 },
 });

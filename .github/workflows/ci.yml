@@ -8,12 +8,16 @@ on:
 jobs:
   web:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: Frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
       - run: npx tsc --noEmit --incremental false
@@ -25,14 +29,14 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: backend
+        working-directory: Backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: Backend/package-lock.json
       - run: npm ci
       - run: npx prisma generate
         env:
@@ -67,10 +71,10 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Validate production Compose configuration
         run: |
-          cp deploy/production.env.example deploy/production.env
-          docker compose --env-file deploy/production.env -f docker-compose.production.yml config --quiet
-          rm deploy/production.env
+          cp Backend/deploy/production/production.env.example Backend/deploy/production/production.env
+          docker compose --env-file Backend/deploy/production/production.env -f Backend/deploy/production/docker-compose.production.yml config --quiet
+          rm Backend/deploy/production/production.env
       - name: Build API image
-        run: docker build --tag agri-one-api-ci ./backend
+        run: docker build --tag agri-one-api-ci ./Backend
       - name: Build website image
-        run: docker build --tag agri-one-web-ci --build-arg NEXT_PUBLIC_API_URL=https://admin.example.invalid/api/v1 .
+        run: docker build --tag agri-one-web-ci --build-arg NEXT_PUBLIC_API_URL=https://admin.example.invalid/api/v1 ./Frontend

@@ -1,6 +1,6 @@
 import { AgriText as Text } from "../../components/AgriText";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Image, Linking, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, EmptyState } from "../../components/Controls";
@@ -54,7 +54,7 @@ export default function ProductScreen() {
   const [quantity, setQuantity] = useState(1);
   const [selectedPackKey, setSelectedPackKey] = useState("");
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
-  const galleryScrollRef = useRef<ScrollView>(null);
+  const galleryScrollRef = useRef<ScrollViewInstance | null>(null);
   const [inlineAdded, setInlineAdded] = useState(false);
   const [bulkOrderPhone, setBulkOrderPhone] = useState("+919933329102");
 
