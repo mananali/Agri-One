@@ -199,6 +199,7 @@ model Organization {
   verificationStatus         VerificationStatus       @default(PENDING)
   verificationReason         String?
   gstin                      String?                  @unique
+  businessLicenseNumber      String?
   panEncrypted               String?
   bankAccountNameEncrypted   String?
   bankAccountNumberEncrypted String?

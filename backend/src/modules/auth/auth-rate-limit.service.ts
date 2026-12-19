@@ -4,8 +4,9 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const WINDOW_MS = 15 * 60 * 1000;
-const IP_LIMITS = { LOGIN: 60, TEST_LOGIN: 20 } as const;
-const IDENTIFIER_LIMITS = { LOGIN: 10, TEST_LOGIN: 5 } as const;
+const IP_LIMITS = { LOGIN: 60, TEST_LOGIN: 20, OTP_SEND: 20, OTP_RESEND: 20, OTP_VERIFY: 60 } as const;
+const IDENTIFIER_LIMITS = { LOGIN: 10, TEST_LOGIN: 5, OTP_SEND: 3, OTP_RESEND: 3, OTP_VERIFY: 10 } as const;
+type AuthRateScope = keyof typeof IP_LIMITS;
 
 @Injectable()
 export class AuthRateLimitService {
@@ -22,13 +23,18 @@ export class AuthRateLimitService {
     await this.check('TEST_LOGIN', ipAddress, phoneNumber.replace(/\D/g, ''), '/auth/test-retailer-login');
   }
 
-  private async check(scope: 'LOGIN' | 'TEST_LOGIN', ipAddress: string, identifier: string, path: string) {
+  async checkPhoneOtp(ipAddress: string, phoneNumber: string, action: 'SEND' | 'RESEND' | 'VERIFY') {
+    const scope = `OTP_${action}` as const;
+    await this.check(scope, ipAddress, phoneNumber.replace(/\D/g, ''), `/auth/phone-otp/${action.toLowerCase()}`);
+  }
+
+  private async check(scope: AuthRateScope, ipAddress: string, identifier: string, path: string) {
     const windowStart = new Date(Date.now() - WINDOW_MS);
     const ipKey = this.hash(`${scope}:ip:${ipAddress}`);
     const identityKey = this.hash(`${scope}:identity:${ipAddress}:${identifier}`);
     const limits = [
-      { keyHash: ipKey, limit: IP_LIMITS[scope] },
-      { keyHash: identityKey, limit: IDENTIFIER_LIMITS[scope] },
+      { keyHash: ipKey, limit: IP_LIMITS[scope], kind: 'ip' as const },
+      { keyHash: identityKey, limit: IDENTIFIER_LIMITS[scope], kind: 'identity' as const },
     ];
 
     for (const entry of limits) {
@@ -51,7 +57,11 @@ export class AuthRateLimitService {
         }).catch(() => undefined);
         throw new HttpException({
           statusCode: 429,
-          message: 'Too many sign-in attempts. Wait before trying again.',
+          message: scope.startsWith('OTP_')
+            ? entry.kind === 'identity'
+              ? 'Too many verification code requests for this number. Wait 15 minutes before trying again.'
+              : 'Too many verification code requests from this connection. Wait 15 minutes before trying again.'
+            : 'Too many sign-in attempts. Wait before trying again.',
           retryAfterSeconds,
           requestId,
         }, HttpStatus.TOO_MANY_REQUESTS);

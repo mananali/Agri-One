@@ -18,6 +18,8 @@ const homeCategories = [
   { slug: "equipment", name: "Agro Tools", translation: "\u0995\u09c3\u09b7\u09bf \u09af\u09a8\u09cd\u09a4\u09cd\u09b0\u09aa\u09be\u09a4\u09bf", image: null },
   { slug: "more", name: "More", translation: "\u0985\u09a8\u09cd\u09af\u09be\u09a8\u09cd\u09af", image: null, more: true },
 ];
+
+const searchHintText = "Search Pesticides (\u0995\u09c0\u099f\u09a8\u09be\u09b6\u0995) \u00b7 Fertilizers (\u09b8\u09be\u09b0) \u00b7 Seeds (\u09ac\u09c0\u099c) \u00b7 ";
 const homeCategoryOrder = ["seeds", "fertilizers", "pesticides", "equipment"] as const;
 type HomeCategoryTile = { slug: string; name: string; translation: string; image: number | null; productImage?: string; more?: boolean };
 const homeCategoryPatterns: Record<string, RegExp> = {
@@ -33,10 +35,10 @@ function productMatchesHomeCategory(product: Product, category: string) {
 }
 
 const defaultHomeProductSections: MobileHomeProductSections = {
-  pesticides: { enabled: true, title: "Top Pesticide Products (কীটনাশক)", productIds: [] },
-  equipment: { enabled: true, title: "Agri Tools (কৃষি যন্ত্রপাতি)", productIds: [] },
-  fertilizers: { enabled: true, title: "Popular Fertilizer (সার)", productIds: [] },
-  seeds: { enabled: true, title: "Top Seeds (বীজ)", productIds: [] },
+  pesticides: { enabled: true, title: "Top Pesticide Products (\u0995\u09c0\u099f\u09a8\u09be\u09b6\u0995)", productIds: [] },
+  equipment: { enabled: true, title: "Agri Tools (\u0995\u09c3\u09b7\u09bf \u09af\u09a8\u09cd\u09a4\u09cd\u09b0\u09aa\u09be\u09a4\u09bf)", productIds: [] },
+  fertilizers: { enabled: true, title: "Popular Fertilizer (\u09b8\u09be\u09b0)", productIds: [] },
+  seeds: { enabled: true, title: "Top Seeds (\u09ac\u09c0\u099c)", productIds: [] },
 };
 
 function homeSectionProducts(products: Product[], section: MobileHomeProductSections[keyof MobileHomeProductSections], pattern: RegExp) {
@@ -101,8 +103,8 @@ function HomeOfferSection({ posters, onShopFertilizers }: { posters: MobileHomeO
   }, [posters.length, carouselWidth]);
 
   return <View style={styles.offerSection}>
-    <View style={styles.offerHeading}><Text style={styles.offerTitle}>Today’s Offers</Text>{posters.length > 1 && <Text accessibilityLabel={`Offer ${activeIndex + 1} of ${posters.length}`} style={styles.offerProgress}>{activeIndex + 1} / {posters.length}</Text>}</View>
-    {posters.length ? <ScrollView ref={carouselRef} horizontal pagingEnabled nestedScrollEnabled showsHorizontalScrollIndicator={false} style={[styles.offerCarousel, { width: carouselWidth, height: carouselHeight }]} onMomentumScrollEnd={event => setActiveIndex(Math.min(posters.length - 1, Math.round(event.nativeEvent.contentOffset.x / carouselWidth)))} accessibilityLabel="Today’s offer posters; swipe to see more">
+    <View style={styles.offerHeading}><Text style={styles.offerTitle}>Today's Offers</Text>{posters.length > 1 && <Text accessibilityLabel={`Offer ${activeIndex + 1} of ${posters.length}`} style={styles.offerProgress}>{activeIndex + 1} / {posters.length}</Text>}</View>
+    {posters.length ? <ScrollView ref={carouselRef} horizontal pagingEnabled nestedScrollEnabled showsHorizontalScrollIndicator={false} style={[styles.offerCarousel, { width: carouselWidth, height: carouselHeight }]} onMomentumScrollEnd={event => setActiveIndex(Math.min(posters.length - 1, Math.round(event.nativeEvent.contentOffset.x / carouselWidth)))} accessibilityLabel="Today's offer posters; swipe to see more">
       {posters.map(poster => <View key={poster.id} style={{ width: carouselWidth, height: carouselHeight }}><Image source={imageSource(poster.imageUrl)} style={styles.offerImage} resizeMode="contain" /></View>)}
     </ScrollView> : <View style={styles.promoWrap}><View style={styles.promoCard}><View style={styles.promoGlow} /><View style={styles.promoCopy}><Text style={styles.promoKicker}>GROW WITH CONFIDENCE</Text><Text style={styles.promoTitle}>The right nutrition for every season.</Text><Text style={styles.promoCaption}>Explore trusted crop nutrition</Text><Pressable onPress={onShopFertilizers} style={styles.promoButton}><Text style={styles.promoButtonText}>SHOP FERTILIZERS</Text></Pressable></View><Image source={require("../../assets/images/products/fertilizer-urea.webp")} style={styles.promoProduct} resizeMode="contain" /><SymbolView name={{ ios: "leaf.fill", android: "eco", web: "eco" }} size={21} tintColor="#C7E550" style={styles.promoLeaf} /></View></View>}
     {posters.length > 1 && <View style={styles.offerDots}>{posters.map((poster, index) => <View key={poster.id} style={[styles.offerDot, index === activeIndex && styles.offerDotActive]} />)}</View>}
@@ -132,6 +134,7 @@ export default function ShopScreen() {
   const [offerPosters, setOfferPosters] = useState<MobileHomeOfferPoster[]>([]);
   const [homeCategoryImages, setHomeCategoryImages] = useState<Record<string, string>>({});
   const [showNotifications, setShowNotifications] = useState(false);
+  const lastHomeRefresh = useRef(0);
   const unreadCount = notifications.filter(item => !item.readAt).length;
   useEffect(() => {
     if (!searchHintWidth) return;
@@ -150,21 +153,21 @@ export default function ShopScreen() {
   useEffect(() => { if (typeof params.category === "string") setSelectedCategory(params.category); }, [params.category]);
 
   useFocusEffect(useCallback(() => {
+    if (Date.now() - lastHomeRefresh.current < 120_000) {
+      void loadCatalog(true);
+      return;
+    }
+    lastHomeRefresh.current = Date.now();
     let active = true;
     const refreshTopSelling = () => { void apiRequest<MobileHomeTopSelling>("/catalog/homepage/top-selling").then(section => { if (active) setTopSelling(section); }).catch(() => undefined); };
     const refreshProductSections = () => { void apiRequest<MobileHomeProductSections>("/catalog/homepage/product-sections").then(sections => { if (active) setProductSections(sections); }).catch(() => undefined); };
     const refreshOfferPosters = () => { void apiRequest<MobileHomeOfferPoster[]>("/catalog/home-offer-posters").then(posters => { if (active) setOfferPosters(posters); }).catch(() => undefined); };
     const refreshHomeCategoryImages = () => { void apiRequest<Record<string, string | null>>("/catalog/home-category-cards").then(cards => { if (active) setHomeCategoryImages(Object.fromEntries(Object.entries(cards).filter((entry): entry is [string, string] => typeof entry[1] === "string"))); }).catch(() => undefined); };
-    refreshTopSelling();
-    refreshProductSections();
-    refreshOfferPosters();
-    refreshHomeCategoryImages();
+    const refreshHome = () => { refreshTopSelling(); refreshProductSections(); refreshOfferPosters(); refreshHomeCategoryImages(); };
+    refreshHome();
     void loadCatalog(true);
-    const timer = setInterval(refreshTopSelling, 30_000);
-    const sectionsTimer = setInterval(refreshProductSections, 30_000);
-    const postersTimer = setInterval(refreshOfferPosters, 30_000);
-    const cardsTimer = setInterval(refreshHomeCategoryImages, 30_000);
-    return () => { active = false; clearInterval(timer); clearInterval(sectionsTimer); clearInterval(postersTimer); clearInterval(cardsTimer); };
+    const timer = setInterval(refreshHome, 120_000);
+    return () => { active = false; clearInterval(timer); };
   }, [loadCatalog]));
   const filteredProducts = useMemo(() => products.filter(product => (!selectedCategory || productMatchesHomeCategory(product, selectedCategory)) && `${product.name} ${product.brand?.name ?? ""} ${product.category.name}`.toLowerCase().includes(search.trim().toLowerCase())), [products, selectedCategory, search]);
   const visibleDeals = useMemo(() => [...filteredProducts].sort((a, b) => {
@@ -208,7 +211,7 @@ export default function ShopScreen() {
           </View>
         </View>
         <View style={styles.searchRow}>
-          <View style={styles.searchBox}><SymbolView name={{ ios: "magnifyingglass", android: "search", web: "search" }} size={25} tintColor="#171717" /><View style={styles.searchInputWrap}><TextInput placeholder="" placeholderTextColor="#999999" value={search} onChangeText={setSearch} onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)} style={styles.searchInput} returnKeyType="search" />{!search && !searchFocused && <View pointerEvents="none" style={styles.searchHintViewport}><Animated.View style={[styles.searchHintTrack, { transform: [{ translateX: searchHintX }] }]}><Text numberOfLines={1} onLayout={event => { const width = event.nativeEvent.layout.width; if (width && width !== searchHintWidth) setSearchHintWidth(width); }} style={styles.searchHint}>Search Pesticides (কীটনাশক) · Fertilizers (সার) · Seeds (বীজ) · </Text><Text numberOfLines={1} style={styles.searchHint}>Search Pesticides (কীটনাশক) · Fertilizers (সার) · Seeds (বীজ) · </Text></Animated.View></View>}</View>{!!search && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearch("")}><Text style={styles.clearSearch}>x</Text></Pressable>}<SymbolView name={{ ios: "mic.fill", android: "mic", web: "mic" }} size={25} tintColor="#171717" /></View>
+          <View style={styles.searchBox}><SymbolView name={{ ios: "magnifyingglass", android: "search", web: "search" }} size={25} tintColor="#171717" /><View style={styles.searchInputWrap}><TextInput placeholder="" placeholderTextColor="#999999" value={search} onChangeText={setSearch} onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)} style={styles.searchInput} returnKeyType="search" />{!search && !searchFocused && <View pointerEvents="none" style={styles.searchHintViewport}><Animated.View style={[styles.searchHintTrack, { transform: [{ translateX: searchHintX }] }]}><Text numberOfLines={1} onLayout={event => { const width = event.nativeEvent.layout.width; if (width && width !== searchHintWidth) setSearchHintWidth(width); }} style={styles.searchHint}>{searchHintText}</Text><Text numberOfLines={1} style={styles.searchHint}>{searchHintText}</Text></Animated.View></View>}</View>{!!search && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearch("")}><Text style={styles.clearSearch}>x</Text></Pressable>}<SymbolView name={{ ios: "mic.fill", android: "mic", web: "mic" }} size={25} tintColor="#171717" /></View>
         </View>
       </View>
     </View>
@@ -232,8 +235,8 @@ export default function ShopScreen() {
       {productSections.fertilizers.enabled && <RecentProductSection title={productSections.fertilizers.title} products={fertilizerProducts} emptyMessage="Fertilizer products will appear here." onSeeAll={() => router.push({ pathname: "/(tabs)/explore", params: { category: categorySlugFor("fertilizers") } })} horizontal />}
       {productSections.seeds.enabled && <RecentProductSection title={productSections.seeds.title} products={seedProducts} emptyMessage="Seed products will appear here." onSeeAll={() => router.push({ pathname: "/(tabs)/explore", params: { category: categorySlugFor("seeds") } })} horizontal />}
       <TopSellingSection section={topSelling} />
-      <Pressable onPress={() => router.push("/(tabs)/explore")} style={styles.recommendation}><View><Text style={styles.recommendationTitle}>Find products for your store</Text><Text style={styles.recommendationCopy}>Browse seeds, crop care, and more.</Text></View><Text style={styles.recommendationArrow}>›</Text></Pressable>
-      <View style={styles.footerBrand}><Text style={styles.footerBrandText}>Agri-One · Smart Farming Solutions</Text></View>
+      <Pressable onPress={() => router.push("/(tabs)/explore")} style={styles.recommendation}><View><Text style={styles.recommendationTitle}>Find products for your store</Text><Text style={styles.recommendationCopy}>Browse seeds, crop care, and more.</Text></View><Text style={styles.recommendationArrow}>{"\u203a"}</Text></Pressable>
+      <View style={styles.footerBrand}><Text style={styles.footerBrandText}>Agri-One {"\u00b7"} Smart Farming Solutions</Text></View>
     </ScrollView>
   </SafeAreaView>;
 }
@@ -250,5 +253,5 @@ const styles = StyleSheet.create({
   topSellingSection: { marginHorizontal: 16, marginTop: 18, padding: 14, borderRadius: 19, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, shadowColor: colors.shadow, shadowOpacity: .04, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 }, topSellingHeading: { marginBottom: 13, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }, topSellingHeadingCopy: { flex: 1 }, topSellingTitle: { color: colors.dark, fontSize: 20, fontWeight: "900", letterSpacing: -.35 }, topSellingSubtitle: { marginTop: 4, color: colors.muted, fontSize: 11, fontWeight: "600" }, topSellingSeeAll: { paddingHorizontal: 5, color: colors.green, fontSize: 11, fontWeight: "900", letterSpacing: .5 }, topSellingGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 9 }, topSellingTile: { width: "31.8%", aspectRatio: 1, padding: 6, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white }, topSellingProductCard: { flex: 1, position: "relative", overflow: "hidden", alignItems: "center", justifyContent: "flex-end", paddingHorizontal: 5, paddingBottom: 7, borderRadius: 11, backgroundColor: "#FFFFFF" }, topSellingRank: { position: "absolute", zIndex: 1, left: 4, top: -11, color: "#B8D8C1", fontSize: 59, lineHeight: 68, fontWeight: "900" }, topSellingImage: { width: "82%", height: "62%", marginTop: 7, zIndex: 2 }, topSellingProductName: { width: "100%", minHeight: 31, marginTop: 3, color: colors.dark, fontSize: 10, lineHeight: 13, fontWeight: "900", textAlign: "center" }, topSellingEmpty: { padding: 13, borderRadius: 12, backgroundColor: colors.surface }, topSellingEmptyText: { color: colors.muted, fontSize: 11, textAlign: "center" },
   promoCard: { height: 148, overflow: "hidden", flexDirection: "row", alignItems: "center", borderRadius: 17, backgroundColor: "#146A20", borderWidth: 1, borderColor: "#4FA52D" }, promoCardSecond: { marginTop: 10, backgroundColor: "#075B43", borderColor: "#168263" }, promoGlow: { position: "absolute", width: 260, height: 260, left: -120, top: -150, borderRadius: 140, backgroundColor: "#339F20", opacity: .8 }, promoCopy: { zIndex: 2, width: "63%", paddingLeft: 15, paddingVertical: 10 }, promoKicker: { color: "#F6DC38", fontSize: 8, fontWeight: "900", letterSpacing: .7 }, promoTitle: { marginTop: 5, color: colors.white, fontSize: 16, lineHeight: 19, fontWeight: "900" }, promoCaption: { marginTop: 4, color: "#E5F4DC", fontSize: 9, fontWeight: "700" }, promoButton: { alignSelf: "flex-start", marginTop: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7, backgroundColor: "#F3D927" }, promoButtonText: { color: "#16431A", fontSize: 8, fontWeight: "900", letterSpacing: .25 }, promoProduct: { position: "absolute", right: 3, bottom: 1, width: "40%", height: "90%", borderRadius: 10 }, promoLeaf: { position: "absolute", top: 9, right: 12, color: "#C7E550", fontSize: 21 },
   sectionHeader: { marginTop: 16, marginBottom: 10, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, sectionTitle: { color: "#173B28", fontSize: 19, fontWeight: "900", letterSpacing: -.3, textTransform: "capitalize" }, seeAll: { color: colors.green, fontSize: 11, fontWeight: "900", letterSpacing: .6 }, productCarousel: { marginHorizontal: 8, flexDirection: "row", paddingBottom: 5 },
-  loader: { marginVertical: 35 }, empty: { marginHorizontal: 17, padding: 20, borderRadius: 14, backgroundColor: colors.white }, emptyTitle: { color: colors.dark, fontSize: 14, fontWeight: "800" }, emptyCopy: { marginTop: 4, color: colors.muted, fontSize: 11 }, catalogNote: { marginHorizontal: 17, marginTop: 8, color: colors.muted, fontSize: 10 }, recommendation: { minHeight: 75, marginHorizontal: 16, marginTop: 17, paddingHorizontal: 15, borderRadius: 14, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, recommendationTitle: { color: colors.dark, fontSize: 14, fontWeight: "900" }, recommendationCopy: { marginTop: 4, color: colors.muted, fontSize: 10 }, recommendationArrow: { color: colors.green, fontSize: 30 }, footerBrand: { paddingTop: 16, alignItems: "center" }, footerBrandText: { color: "#89958C", fontSize: 9, fontWeight: "700" },
+  loader: { marginVertical: 35 }, empty: { marginHorizontal: 17, padding: 20, borderRadius: 14, backgroundColor: colors.white }, emptyTitle: { color: colors.dark, fontSize: 14, fontWeight: "800" }, emptyCopy: { marginTop: 4, color: colors.muted, fontSize: 11 }, catalogNote: { marginHorizontal: 17, marginTop: 8, color: colors.muted, fontSize: 10 }, recommendation: { minHeight: 75, marginHorizontal: 16, marginTop: 17, paddingHorizontal: 15, borderWidth: 1, borderColor: "#064A30", borderRadius: 14, backgroundColor: "#075B3A", flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, recommendationTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" }, recommendationCopy: { marginTop: 4, color: "#D9F0E1", fontSize: 10 }, recommendationArrow: { color: "#FFFFFF", fontSize: 30 }, footerBrand: { paddingTop: 16, alignItems: "center" }, footerBrandText: { color: "#89958C", fontSize: 9, fontWeight: "700" },
 });

@@ -55,7 +55,12 @@ export class ApiRequestError extends Error {
   }
 }
 
-export type User = { id: string; name: string; email: string; username?: string | null; phone: string | null; phoneVerified?: boolean; profilePhotoUrl?: string | null; role: "RETAILER" | "SUPPLIER" | "ADMIN" };
+const apiCacheTtl = 8_000;
+const apiResponseCache = new Map<string, { expiresAt: number; value: unknown }>();
+const apiRequestsInFlight = new Map<string, Promise<unknown>>();
+let apiMutationVersion = 0;
+
+export type User = { id: string; name: string; email: string; username?: string | null; phone: string | null; phoneVerified?: boolean; profilePhotoUrl?: string | null; role: "RETAILER" | "SUPPLIER" | "ADMIN" | "WAREHOUSE" | "DELIVERY" | "FINANCE" | "SUPPORT" };
 export type Organization = { id: string; name: string; type: "RETAILER" | "SUPPLIER"; businessEntityType?: "PROPRIETOR" | "PRIVATE_LIMITED" | "PARTNERSHIP" | null; verificationStatus: string; email?: string | null; phone?: string | null } | null;
 export type Session = { accessToken: string; user: User; organization: Organization };
 export type Offer = {
@@ -96,7 +101,7 @@ export type DeliveryAddress = { id: string; label: string; recipientName: string
 export type RetailerShopDetails = { shopName: string; pinCode: string; city: string; district: string; state: string; shopNumber: string; area: string; landmark: string; verificationStatus: string; isLocked: boolean };
 export type Wallet = { id: string; balance: number | string; coinBalance: number; transactions: Array<{ id: string; type: "CREDIT" | "DEBIT"; amount: number | string; coinDelta: number; description: string; createdAt: string }> };
 export type CertificateApplication = { id: string; certificate: string; purpose: string | null; status: string; reviewReason: string | null; createdAt: string; updatedAt: string };
-export type RetailerBusinessProfile = { gstin: string; panNumber: string; bankAccountName: string; bankAccountNumber: string; bankIfsc: string; verificationStatus: string; isLocked: boolean };
+export type RetailerBusinessProfile = { gstin: string; businessLicenseNumber: string; panNumber: string; bankAccountName: string; bankAccountNumber: string; bankIfsc: string; verificationStatus: string; isLocked: boolean };
 export type RetailerStock = { id: string; quantity: number; lowStockThreshold: number; updatedAt: string; product: { id: string; name: string; slug: string; imageUrl?: string | null; packSize: string; unit: string; category: { name: string } } };
 export type SupportTicket = { id: string; subject: string; message: string; status: "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED"; adminReply?: string | null; createdAt: string; updatedAt: string };
 export type Order = {
@@ -139,12 +144,28 @@ export function imageSource(path?: string | null) {
 }
 
 export async function apiRequest<T>(path: string, token?: string | null, init: RequestInit = {}): Promise<T> {
+  const method = (init.method ?? "GET").toUpperCase();
+  const isRead = method === "GET";
+  const cacheKey = API_BASE + ":" + (token ?? "") + ":" + path;
+  if (isRead) {
+    const cached = apiResponseCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.value as T;
+    if (cached) apiResponseCache.delete(cacheKey);
+    const inFlight = apiRequestsInFlight.get(cacheKey);
+    if (inFlight) return inFlight as Promise<T>;
+  } else {
+    apiMutationVersion += 1;
+    const userPrefix = API_BASE + ":" + (token ?? "") + ":";
+    for (const key of apiResponseCache.keys()) if (key.startsWith(userPrefix)) apiResponseCache.delete(key);
+  }
+  const mutationVersion = apiMutationVersion;
+  const request = (async (): Promise<T> => {
   let response: Response;
   const isMultipart = typeof FormData !== "undefined" && init.body instanceof FormData;
   try {
     response = await fetch(`${API_BASE}${path}`, {
       ...init,
-      cache: !init.method || init.method.toUpperCase() === "GET" ? "no-store" : init.cache,
+      cache: isRead ? "no-store" : init.cache,
       headers: {
         Accept: "application/json",
         ...(init.body && !isMultipart ? { "Content-Type": "application/json" } : {}),
@@ -161,7 +182,15 @@ export async function apiRequest<T>(path: string, token?: string | null, init: R
     const message = Array.isArray(payload?.message) ? payload.message.join(" ") : payload?.message;
     throw new ApiRequestError(message || `Request failed (${response.status})`, response.status);
   }
-  return payload as T;
+    if (isRead && mutationVersion === apiMutationVersion) {
+      apiResponseCache.set(cacheKey, { expiresAt: Date.now() + apiCacheTtl, value: payload });
+    }
+    return payload as T;
+  })();
+
+  if (isRead) apiRequestsInFlight.set(cacheKey, request);
+  try { return await request; }
+  finally { if (isRead && apiRequestsInFlight.get(cacheKey) === request) apiRequestsInFlight.delete(cacheKey); }
 }
 
 export const money = (value: number | string) => `₹${Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;

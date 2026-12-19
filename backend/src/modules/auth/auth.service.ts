@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import { CertificateApplicationStatus, Prisma, UserRole, VerificationStatus } from '@prisma/client';
@@ -42,7 +42,7 @@ export class AuthService {
     const isAdminAlias = normalizedIdentifier === 'admin';
     const isCodeEnv = ['codeenv', 'codeenv@agri-one.local'].includes(normalizedIdentifier);
     const usernameUser = identifier.includes('@') ? null : await this.prisma.user.findUnique({ where: { username: normalizedIdentifier }, include: { organization: true } });
-    if (!isAdminAlias && !isCodeEnv && !identifier.includes('@')) throw new UnauthorizedException('Email or password is incorrect');
+    if (!usernameUser && !isAdminAlias && !isCodeEnv && !identifier.includes('@')) throw new UnauthorizedException('Email or password is incorrect');
     const configuredAdminEmail = this.config.get<string>('ADMIN_EMAIL')?.trim().toLowerCase();
     const developmentAdminEmail = this.config.get<string>('NODE_ENV') === 'production' ? 'admin@agri-one.local' : 'codeenv@agri-one.local';
     const email = isAdminAlias ? configuredAdminEmail || developmentAdminEmail : isCodeEnv ? 'codeenv@agri-one.local' : normalizedIdentifier;
@@ -61,22 +61,89 @@ export class AuthService {
       throw new NotFoundException();
     }
     const configuredPhone = (this.config.get<string>('TEST_RETAILER_PHONE') ?? '').replace(/\D/g, '');
-    if (!configuredPhone || phoneNumber !== configuredPhone) throw new UnauthorizedException('That is not the configured Agri-One test number');
+    const allowAnyDemoPhone = ['development', 'test'].includes(environment ?? '')
+      && this.config.get<string>('ALLOW_ANY_DEMO_RETAILER_PHONE') === 'true';
+    if (!configuredPhone || (!allowAnyDemoPhone && phoneNumber !== configuredPhone)) throw new UnauthorizedException('That is not the configured Agri-One test number');
 
-    const email = this.config.get<string>('TEST_RETAILER_EMAIL')?.trim().toLowerCase() || 'test-retailer@agri-one.local';
+    const isNewDemoPhone = allowAnyDemoPhone && phoneNumber !== configuredPhone;
+    const email = isNewDemoPhone
+      ? `demo-retailer-${phoneNumber}@agri-one.local`
+      : this.config.get<string>('TEST_RETAILER_EMAIL')?.trim().toLowerCase() || 'test-retailer@agri-one.local';
     let user = await this.prisma.user.findUnique({ where: { email }, include: { organization: true } });
     if (!user) {
-      let organization = await this.prisma.organization.findFirst({ where: { name: 'Agri-One Test Retailer', type: 'RETAILER' } });
+      const phone = isNewDemoPhone ? `+91${phoneNumber}` : undefined;
+      if (phone) {
+        const existingPhone = await this.prisma.user.findUnique({ where: { phone }, select: { id: true } });
+        if (existingPhone) throw new ConflictException('This phone number already belongs to an account');
+      }
+      let organization = isNewDemoPhone
+        ? await this.prisma.organization.create({ data: { name: `Demo Retailer ${phoneNumber.slice(-4)}`, type: 'RETAILER', verificationStatus: VerificationStatus.PENDING, email, phone } })
+        : await this.prisma.organization.findFirst({ where: { name: 'Agri-One Test Retailer', type: 'RETAILER' } });
       if (!organization) organization = await this.prisma.organization.create({ data: { name: 'Agri-One Test Retailer', type: 'RETAILER', verificationStatus: VerificationStatus.APPROVED, email } });
       user = await this.prisma.user.create({
-        data: { email, name: 'Agri-One Test Retailer', passwordHash: await hash(randomUUID(), 12), role: UserRole.RETAILER, organizationId: organization.id },
+        data: { email, name: isNewDemoPhone ? 'Demo Retailer' : 'Agri-One Test Retailer', ...(phone ? { phone } : {}), passwordHash: await hash(randomUUID(), 12), role: UserRole.RETAILER, organizationId: organization.id },
         include: { organization: true },
       });
     }
-    if (user.role !== UserRole.RETAILER || user.status !== 'ACTIVE' || user.organization?.type !== 'RETAILER' || user.organization.verificationStatus !== VerificationStatus.APPROVED) {
+    const verificationStatus = user.organization?.verificationStatus;
+    const validVerificationStatus = isNewDemoPhone
+      ? verificationStatus === VerificationStatus.PENDING || verificationStatus === VerificationStatus.APPROVED
+      : verificationStatus === VerificationStatus.APPROVED;
+    if (user.role !== UserRole.RETAILER || user.status !== 'ACTIVE' || user.organization?.type !== 'RETAILER' || !validVerificationStatus) {
       throw new UnauthorizedException('The configured test retailer account is not active');
     }
     return { ...(await this.issueToken(user.id, user.role, user.organizationId)), user: this.safeUser(user), organization: this.safeOrganization(user.organization) };
+  }
+
+  async sendPhoneOtp(phoneNumber: string) {
+    const { authKey, templateId } = this.msg91Settings();
+    const query = new URLSearchParams({ template_id: templateId, mobile: `91${phoneNumber}`, otp_length: '6', otp_expiry: '5' });
+    const result = await this.msg91Request(`https://control.msg91.com/api/v5/otp?${query}`, authKey, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    if (result.type !== 'success') throw new BadGatewayException('Could not send the verification code. Check the SMS provider setup and try again.');
+    return { sent: true, expiresInSeconds: 300, resendInSeconds: 60 };
+  }
+
+  ensurePhoneVerificationConfigured() {
+    this.msg91Settings();
+  }
+
+  async resendPhoneOtp(phoneNumber: string) {
+    const { authKey } = this.msg91Settings();
+    const query = new URLSearchParams({ authkey: authKey, mobile: `91${phoneNumber}`, retrytype: 'text' });
+    const result = await this.msg91Request(`https://control.msg91.com/api/v5/otp/retry?${query}`, authKey, { method: 'GET' });
+    if (result.type !== 'success') throw new BadGatewayException('Could not resend the verification code. Wait a little and try again.');
+    return { sent: true, expiresInSeconds: 300, resendInSeconds: 60 };
+  }
+
+  async verifyPhoneOtp(phoneNumber: string, code: string) {
+    const { authKey } = this.msg91Settings();
+    const query = new URLSearchParams({ otp: code, mobile: `91${phoneNumber}` });
+    const result = await this.msg91Request(`https://control.msg91.com/api/v5/otp/verify?${query}`, authKey, { method: 'GET' });
+    if (result.type !== 'success') throw new UnauthorizedException('The verification code is incorrect or has expired.');
+    return { verified: true, phoneNumber: `+91${phoneNumber}` };
+  }
+
+  private msg91Settings() {
+    const authKey = this.config.get<string>('MSG91_AUTH_KEY')?.trim();
+    const templateId = this.config.get<string>('MSG91_OTP_TEMPLATE_ID')?.trim();
+    if (!authKey || !templateId) throw new ServiceUnavailableException('Phone verification is not configured. Add MSG91_AUTH_KEY and MSG91_OTP_TEMPLATE_ID to the backend environment.');
+    return { authKey, templateId };
+  }
+
+  private async msg91Request(url: string, authKey: string, init: RequestInit) {
+    let response: Response;
+    try {
+      const headers = new Headers(init.headers);
+      headers.set('authkey', authKey);
+      response = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(10_000) });
+    } catch {
+      throw new BadGatewayException('The SMS provider could not be reached. Try again shortly.');
+    }
+    let result: { type?: string; message?: string };
+    try { result = await response.json() as { type?: string; message?: string }; }
+    catch { throw new BadGatewayException('The SMS provider returned an invalid response.'); }
+    if (!response.ok && response.status !== 200) throw new BadGatewayException('The SMS provider rejected the request. Check its auth key, template, and DLT settings.');
+    return result;
   }
 
   async currentUser(userId: string) {
@@ -204,6 +271,7 @@ export class AuthService {
     const key = this.config.getOrThrow<string>('PII_ENCRYPTION_KEY');
     return {
       gstin: organization.gstin ?? '',
+      businessLicenseNumber: organization.businessLicenseNumber ?? '',
       panNumber: decryptSensitive(organization.panEncrypted, key),
       bankAccountName: decryptSensitive(organization.bankAccountNameEncrypted, key),
       bankAccountNumber: decryptSensitive(organization.bankAccountNumberEncrypted, key),
@@ -220,6 +288,7 @@ export class AuthService {
     const key = this.config.getOrThrow<string>('PII_ENCRYPTION_KEY');
     const update: Prisma.OrganizationUpdateInput = {};
     if (dto.gstin !== undefined) update.gstin = dto.gstin.trim().toUpperCase() || null;
+    if (dto.businessLicenseNumber !== undefined) update.businessLicenseNumber = dto.businessLicenseNumber.trim() || null;
     if (dto.panNumber !== undefined) update.panEncrypted = dto.panNumber.trim().toUpperCase() ? encryptSensitive(dto.panNumber.trim().toUpperCase(), key) : null;
     if (dto.bankAccountName !== undefined) update.bankAccountNameEncrypted = dto.bankAccountName.trim() ? encryptSensitive(dto.bankAccountName.trim(), key) : null;
     if (dto.bankAccountNumber !== undefined) update.bankAccountNumberEncrypted = dto.bankAccountNumber.trim() ? encryptSensitive(dto.bankAccountNumber.trim(), key) : null;

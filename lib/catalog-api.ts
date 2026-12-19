@@ -33,6 +33,35 @@ type CatalogResponse = {
   pagination?: { total: number; totalPages: number };
 };
 
+const catalogCacheTtlMs = 20_000;
+const catalogResponseCache = new Map<string, { expiresAt: number; value: unknown }>();
+const catalogRequestsInFlight = new Map<string, Promise<unknown>>();
+
+async function cachedCatalogRequest<T>(key: string, signal: AbortSignal, load: () => Promise<T>): Promise<T> {
+  const cacheKey = `${getApiBase()}${key}`;
+  const cached = catalogResponseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.value as T;
+  if (cached) catalogResponseCache.delete(cacheKey);
+  const pending = catalogRequestsInFlight.get(cacheKey);
+  if (pending) return pending as Promise<T>;
+
+  const request = load().then((value) => {
+    if (!signal.aborted) {
+      if (catalogResponseCache.size >= 80) {
+        for (const [oldKey, entry] of catalogResponseCache) {
+          if (entry.expiresAt <= Date.now() || catalogResponseCache.size >= 60) catalogResponseCache.delete(oldKey);
+        }
+      }
+      catalogResponseCache.set(cacheKey, { expiresAt: Date.now() + catalogCacheTtlMs, value });
+    }
+    return value;
+  }).finally(() => {
+    if (catalogRequestsInFlight.get(cacheKey) === request) catalogRequestsInFlight.delete(cacheKey);
+  });
+  catalogRequestsInFlight.set(cacheKey, request);
+  return request;
+}
+
 const categoryMedia: Record<string, Pick<MarketplaceProduct, "art" | "tone" | "image" | "imageAlt" | "imageFit">> = {
   fertilizers: { art: "bag", tone: "green", image: "/products/fertilizer-urea.webp", imageAlt: "Fertilizer product", imageFit: "contain" },
   seeds: { art: "seed", tone: "green", image: "/products/seed-variety.webp", imageAlt: "Crop seed products", imageFit: "contain" },
@@ -82,23 +111,21 @@ export type CatalogHomeProductSections = Record<"pesticides" | "equipment" | "fe
 export type CatalogHomeTopSelling = { enabled: boolean; title: string; subtitle: string; products: MarketplaceProduct[] };
 
 async function fetchJson<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(`${getApiBase()}${path}`, { signal, cache: "no-store" });
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
-  return response.json() as Promise<T>;
+  return cachedCatalogRequest(path, signal, async () => {
+    const response = await fetch(`${getApiBase()}${path}`, { signal, cache: "no-store" });
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    return response.json() as Promise<T>;
+  });
 }
 
 export async function fetchCatalogCategories(signal: AbortSignal): Promise<CatalogCategory[]> {
-  const response = await fetch(`${getApiBase()}/catalog/categories`, { signal, cache: "no-store" });
-  if (!response.ok) throw new Error(`Category request failed (${response.status})`);
-  const categories = (await response.json()) as CatalogCategory[];
+  const categories = await fetchJson<CatalogCategory[]>("/catalog/categories", signal);
   if (!Array.isArray(categories)) throw new Error("Category response is invalid");
   return categories;
 }
 
 export async function fetchCatalogPromotions(signal: AbortSignal): Promise<CatalogPromotion[]> {
-  const response = await fetch(`${getApiBase()}/catalog/promotions`, { signal, cache: "no-store" });
-  if (!response.ok) throw new Error(`Promotion request failed (${response.status})`);
-  const promotions = (await response.json()) as CatalogPromotion[];
+  const promotions = await fetchJson<CatalogPromotion[]>("/catalog/promotions", signal);
   if (!Array.isArray(promotions)) throw new Error("Promotion response is invalid");
   return promotions;
 }
@@ -126,9 +153,7 @@ export async function fetchCatalogHomeTopSelling(signal: AbortSignal): Promise<C
 }
 
 export async function fetchCatalogBrands(signal: AbortSignal): Promise<CatalogBrand[]> {
-  const response = await fetch(`${getApiBase()}/catalog/brands`, { signal, cache: "no-store" });
-  if (!response.ok) throw new Error(`Brand request failed (${response.status})`);
-  const brands = (await response.json()) as CatalogBrand[];
+  const brands = await fetchJson<CatalogBrand[]>("/catalog/brands", signal);
   if (!Array.isArray(brands)) throw new Error("Brand response is invalid");
   return brands;
 }
@@ -137,6 +162,7 @@ export async function fetchCatalogProducts(options: {
   category?: string;
   search?: string;
   signal: AbortSignal;
+  onProgress?: (products: MarketplaceProduct[]) => void;
 }): Promise<MarketplaceProduct[]> {
   const params = new URLSearchParams({ pageSize: "100" });
   if (options.category) params.set("category", options.category);
@@ -144,26 +170,26 @@ export async function fetchCatalogProducts(options: {
   const requestPage = async (page: number) => {
     const pageParams = new URLSearchParams(params);
     pageParams.set("page", String(page));
-    const response = await fetch(`${getApiBase()}/catalog/products?${pageParams}`, {
-      signal: options.signal,
-      cache: "no-store",
+    return cachedCatalogRequest(`/catalog/products?${pageParams}`, options.signal, async () => {
+      const response = await fetch(`${getApiBase()}/catalog/products?${pageParams}`, { signal: options.signal, cache: "no-store" });
+      if (!response.ok) throw new Error(`Catalogue request failed (${response.status})`);
+      return response.json() as Promise<CatalogResponse>;
     });
-    if (!response.ok) throw new Error(`Catalogue request failed (${response.status})`);
-    return (await response.json()) as CatalogResponse;
   };
 
   const payload = await requestPage(1);
   if (!Array.isArray(payload.data)) throw new Error("Catalogue response is invalid");
+  const firstProducts = payload.data.map(toMarketplaceProduct);
+  options.onProgress?.(firstProducts);
   const totalPages = Math.max(1, payload.pagination?.totalPages ?? 1);
-  const laterPages = await Promise.all(Array.from({ length: totalPages - 1 }, (_, index) => requestPage(index + 2)));
+  const laterPages = await Promise.all(Array.from({ length: totalPages - 1 }, (_, index) => requestPage(index + 2).then((page) => {
+    if (Array.isArray(page.data)) options.onProgress?.(page.data.map(toMarketplaceProduct));
+    return page;
+  })));
   return [payload, ...laterPages].flatMap((page) => page.data).map(toMarketplaceProduct);
 }
 
 export async function fetchCatalogProduct(slug: string, signal: AbortSignal): Promise<MarketplaceProduct> {
-  const response = await fetch(`${getApiBase()}/catalog/products/${encodeURIComponent(slug)}`, {
-    signal,
-    cache: "no-store",
-  });
-  if (!response.ok) throw new Error(`Product request failed (${response.status})`);
-  return toMarketplaceProduct((await response.json()) as CatalogRecord);
+  const record = await fetchJson<CatalogRecord>(`/catalog/products/${encodeURIComponent(slug)}`, signal);
+  return toMarketplaceProduct(record);
 }

@@ -42,6 +42,18 @@ export class TestRetailerLoginDto {
   phoneNumber!: string;
 }
 
+export class SendPhoneOtpDto {
+  @ApiProperty({ example: '9933329103' })
+  @IsString() @Matches(/^\d{10}$/)
+  phoneNumber!: string;
+}
+
+export class VerifyPhoneOtpDto extends SendPhoneOtpDto {
+  @ApiProperty({ example: '123456' })
+  @IsString() @Matches(/^\d{6}$/)
+  code!: string;
+}
+
 export class UpdateProfileDto {
   @ApiPropertyOptional({ example: 'Asha Das' })
   @IsOptional() @IsString() @MinLength(2) @MaxLength(120) @Matches(/\S/)
@@ -74,6 +86,7 @@ export class PrincipalCertificateApplicationDto {
 
 export class RetailerBusinessProfileDto {
   @IsOptional() @IsString() @Matches(/^[0-9A-Z]{15}$/i) gstin?: string;
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) businessLicenseNumber?: string;
   @IsOptional() @IsString() @Matches(/^[A-Z]{5}[0-9]{4}[A-Z]$/i) panNumber?: string;
   @IsOptional() @IsString() @MinLength(2) @MaxLength(120) bankAccountName?: string;
   @IsOptional() @IsString() @Matches(/^\d{6,34}$/) bankAccountNumber?: string;

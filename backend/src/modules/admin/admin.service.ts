@@ -39,15 +39,19 @@ export class AdminService {
     const where = { ...(query.type ? { type: query.type } : {}), ...(query.status ? { verificationStatus: query.status } : {}) };
     const pageSize = 25;
     const [data, total] = await this.prisma.$transaction([
-      this.prisma.organization.findMany({ where, select: { id: true, name: true, type: true, email: true, phone: true, shopPinCode: true, shopCity: true, shopDistrict: true, shopState: true, shopNumber: true, shopArea: true, shopLandmark: true, verificationStatus: true, verificationReason: true, createdAt: true, _count: { select: { users: true, kycDocuments: true } } }, orderBy: { createdAt: 'desc' }, skip: (Math.max(1, query.page) - 1) * pageSize, take: pageSize }),
+      this.prisma.organization.findMany({ where, select: { id: true, name: true, type: true, email: true, phone: true, gstin: true, businessLicenseNumber: true, kycDocuments: { select: { id: true, documentType: true, originalName: true, reviewStatus: true } }, shopPinCode: true, shopCity: true, shopDistrict: true, shopState: true, shopNumber: true, shopArea: true, shopLandmark: true, verificationStatus: true, verificationReason: true, createdAt: true, _count: { select: { users: true, kycDocuments: true } } }, orderBy: { createdAt: 'desc' }, skip: (Math.max(1, query.page) - 1) * pageSize, take: pageSize }),
       this.prisma.organization.count({ where }),
     ]);
     return { data, pagination: { page: Math.max(1, query.page), pageSize, total, totalPages: Math.ceil(total / pageSize) } };
   }
 
   async reviewOrganization(actorId: string, id: string, dto: ReviewOrganizationDto) {
-    const current = await this.prisma.organization.findUnique({ where: { id } });
+    const current = await this.prisma.organization.findUnique({ where: { id }, include: { kycDocuments: { where: { documentType: 'LICENSE' }, select: { reviewStatus: true } } } });
     if (!current) throw new NotFoundException('Organization not found');
+    if (dto.status === 'APPROVED' && current.type === OrganizationType.RETAILER) {
+      const hasLicense = Boolean(current.businessLicenseNumber?.trim()) || current.kycDocuments.some((document) => document.reviewStatus === VerificationStatus.APPROVED);
+      if (!current.name.trim() || !current.gstin?.trim() || !hasLicense) throw new BadRequestException('Complete Shop Name, GST Number, and License Number or get the uploaded license approved before approving KYC.');
+    }
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.organization.update({ where: { id }, data: { verificationStatus: dto.status as VerificationStatus, verificationReason: dto.status === 'APPROVED' ? null : dto.reason?.trim() ?? 'Review action requires follow-up' } });
       if (updated.type === 'SUPPLIER' && updated.verificationStatus === VerificationStatus.APPROVED) await tx.productOffer.updateMany({ where: { sellerOrganizationId: id, product: { status: ProductStatus.APPROVED } }, data: { isActive: true } });
@@ -399,7 +403,7 @@ export class AdminService {
           select: {
             id: true, name: true, type: true, businessEntityType: true,
             verificationStatus: true, verificationReason: true, email: true, phone: true,
-            gstin: true, shopPinCode: true, shopCity: true, shopDistrict: true,
+            gstin: true, businessLicenseNumber: true, shopPinCode: true, shopCity: true, shopDistrict: true,
             shopState: true, shopNumber: true, shopArea: true, shopLandmark: true,
             deliveryAddresses: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }] },
             kycDocuments: { orderBy: { createdAt: 'desc' }, select: {

@@ -7,7 +7,7 @@ import { getApiBase } from "@/lib/api-base";
 
 type AuthResponse = {
   accessToken: string;
-  user: { name: string; role: "RETAILER" | "SUPPLIER" | "ADMIN" };
+  user: { name: string; role: "RETAILER" | "SUPPLIER" | "ADMIN" | "WAREHOUSE" | "DELIVERY" | "FINANCE" | "SUPPORT" };
 };
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
@@ -64,7 +64,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       window.dispatchEvent(new Event("agri-auth-change"));
       const requestedNext = mode === "login" ? new URLSearchParams(window.location.search).get("next") : null;
       const safeNext = requestedNext?.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : null;
-      router.push(auth.user.role === "RETAILER" && safeNext ? safeNext : auth.user.role === "ADMIN" ? "/admin" : auth.user.role === "SUPPLIER" ? "/supplier" : "/retailer");
+      const staffRoles = ["ADMIN", "WAREHOUSE", "DELIVERY", "FINANCE", "SUPPORT"];
+      router.push(auth.user.role === "RETAILER" && safeNext ? safeNext : staffRoles.includes(auth.user.role) ? "/admin" : auth.user.role === "SUPPLIER" ? "/supplier" : "/retailer");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not connect to Agri-One API.");
     } finally {

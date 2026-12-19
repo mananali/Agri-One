@@ -7,9 +7,15 @@ import { mkdir, realpath, rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AdminActivityQueryDto, BusinessExpenseDto, CashAccountTransferDto, CreateCashAccountDto, CreatePurchaseOrderDto, CreateStaffDto, ReceivePurchaseOrderDto, RetailerCollectionDto, RetailerRefundDto, StockAdjustmentDto, SupplierPaymentDto } from './erp.dto';
+import { AdminActivityQueryDto, BusinessExpenseDto, CashAccountTransferDto, CreateCashAccountDto, CreatePurchaseOrderDto, CreateStaffDto, ReceivePurchaseOrderDto, RetailerCollectionDto, RetailerRefundDto, StockAdjustmentDto, SupplierPaymentDto, UpdateStaffCredentialsDto } from './erp.dto';
 
 const runFile = promisify(execFile);
+const roleDefaultPermissions: Partial<Record<UserRole, AdminPermission[]>> = {
+  [UserRole.WAREHOUSE]: [AdminPermission.INVENTORY],
+  [UserRole.DELIVERY]: [AdminPermission.DELIVERY],
+  [UserRole.FINANCE]: [AdminPermission.FINANCE],
+  [UserRole.SUPPORT]: [AdminPermission.RETAILERS],
+};
 
 @Injectable()
 export class ErpService {
@@ -285,22 +291,63 @@ export class ErpService {
   }
 
   async createStaff(actorId: string, dto: CreateStaffDto) {
-    if (dto.role === 'ADMIN') {
-      const actor = await this.prisma.user.findUnique({ where: { id: actorId }, select: { isSuperAdmin: true } });
-      if (!actor?.isSuperAdmin) throw new ForbiddenException('Only a super admin can create scoped admin accounts');
-    }
+    const actor = await this.prisma.user.findUnique({ where: { id: actorId }, select: { isSuperAdmin: true } });
+    if (!actor?.isSuperAdmin) throw new ForbiddenException('Only a super admin can create staff accounts');
     const passwordHash = await hash(dto.password, 12);
     try {
-      const user = await this.prisma.user.create({ data: { name: dto.name.trim(), email: dto.email.trim().toLowerCase(), phone: dto.phone?.trim() || null, passwordHash, role: dto.role as UserRole, adminPermissions: dto.role === 'ADMIN' ? (dto.permissions ?? []) as never[] : [], isSuperAdmin: false }, select: { id: true, name: true, email: true, phone: true, role: true, status: true, adminPermissions: true, isSuperAdmin: true, createdAt: true } });
-      await this.prisma.auditEvent.create({ data: { actorId, action: 'STAFF_ACCOUNT_CREATED', entityType: 'User', entityId: user.id, after: { role: user.role, adminPermissions: user.adminPermissions } } });
+      const username = dto.username.trim().toLowerCase();
+      const staffRole = dto.role as UserRole;
+      const permissions = staffRole === UserRole.ADMIN ? (dto.permissions ?? []) as AdminPermission[] : roleDefaultPermissions[staffRole] ?? [];
+      const user = await this.prisma.user.create({ data: { name: dto.name.trim(), email: `${username}@staff.agri-one.invalid`, username, phone: dto.phone?.trim() || null, passwordHash, role: staffRole, adminPermissions: permissions, isSuperAdmin: false }, select: { id: true, name: true, email: true, username: true, phone: true, role: true, status: true, adminPermissions: true, isSuperAdmin: true, createdAt: true } });
+      await this.prisma.auditEvent.create({ data: { actorId, action: 'STAFF_ACCOUNT_CREATED', entityType: 'User', entityId: user.id, after: { role: user.role, username: user.username, adminPermissions: user.adminPermissions } } });
       return user;
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('That email address or phone number is already registered');
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('That login ID or phone number is already registered');
+      throw error;
+    }
+  }
+
+  async deleteStaff(actorId: string, id: string) {
+    const actor = await this.prisma.user.findUnique({ where: { id: actorId }, select: { isSuperAdmin: true } });
+    if (!actor?.isSuperAdmin) throw new ForbiddenException('Only a super admin can delete staff accounts');
+    if (actorId === id) throw new ConflictException('You cannot delete your own account');
+    const current = await this.prisma.user.findUnique({ where: { id }, select: { id: true, name: true, username: true, role: true, isSuperAdmin: true } });
+    const staffRoles = new Set<UserRole>([UserRole.ADMIN, UserRole.WAREHOUSE, UserRole.DELIVERY, UserRole.FINANCE, UserRole.SUPPORT]);
+    if (!current || !staffRoles.has(current.role) || current.isSuperAdmin) throw new NotFoundException('Staff account not found');
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.delete({ where: { id } });
+        await tx.auditEvent.create({ data: { actorId, action: 'STAFF_ACCOUNT_DELETED', entityType: 'User', entityId: id, before: { name: current.name, username: current.username, role: current.role } } });
+      });
+      return { id, deleted: true };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') throw new ConflictException('This staff account has work history linked to it. Disable the account to preserve those records.');
+      throw error;
+    }
+  }
+
+  async updateStaffCredentials(actorId: string, id: string, dto: UpdateStaffCredentialsDto) {
+    const actor = await this.prisma.user.findUnique({ where: { id: actorId }, select: { isSuperAdmin: true } });
+    if (!actor?.isSuperAdmin) throw new ForbiddenException('Only a super admin can edit staff login credentials');
+    if (dto.name === undefined && dto.username === undefined && dto.password === undefined && dto.phone === undefined && dto.role === undefined) throw new BadRequestException('Change at least one staff account field');
+    const current = await this.prisma.user.findUnique({ where: { id }, select: { id: true, name: true, phone: true, role: true, isSuperAdmin: true, username: true } });
+    const staffRoles = new Set<UserRole>([UserRole.ADMIN, UserRole.WAREHOUSE, UserRole.DELIVERY, UserRole.FINANCE, UserRole.SUPPORT]);
+    if (!current || !staffRoles.has(current.role) || current.isSuperAdmin) throw new NotFoundException('Staff account not found');
+    const nextRole = dto.role as UserRole | undefined;
+    const data = { ...(dto.name !== undefined ? { name: dto.name.trim() } : {}), ...(dto.username ? { username: dto.username.trim().toLowerCase() } : {}), ...(dto.phone !== undefined ? { phone: dto.phone.trim() || null } : {}), ...(dto.password ? { passwordHash: await hash(dto.password, 12) } : {}), ...(nextRole ? { role: nextRole, adminPermissions: nextRole === UserRole.ADMIN ? [] : roleDefaultPermissions[nextRole] ?? [] } : {}) };
+    try {
+      const updated = await this.prisma.user.update({ where: { id }, data, select: { id: true, name: true, username: true, phone: true, role: true } });
+      await this.prisma.auditEvent.create({ data: { actorId, action: 'STAFF_ACCOUNT_UPDATED', entityType: 'User', entityId: id, before: { name: current.name, username: current.username, phone: current.phone, role: current.role }, after: { name: updated.name, username: updated.username, phone: updated.phone, role: updated.role, passwordReset: !!dto.password } } });
+      return updated;
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('That login ID is already in use');
       throw error;
     }
   }
 
   async setStaffStatus(actorId: string, id: string, status: AccountStatus) {
+    const actor = await this.prisma.user.findUnique({ where: { id: actorId }, select: { isSuperAdmin: true } });
+    if (!actor?.isSuperAdmin) throw new ForbiddenException('Only a super admin can update staff access');
     const current = await this.prisma.user.findUnique({ where: { id }, select: { id: true, name: true, status: true, role: true, isSuperAdmin: true } });
     if (!current || (current.role !== UserRole.ADMIN && current.role !== UserRole.WAREHOUSE && current.role !== UserRole.DELIVERY && current.role !== UserRole.FINANCE && current.role !== UserRole.SUPPORT)) throw new NotFoundException('Staff account not found');
     if (current.isSuperAdmin) throw new ConflictException('A super admin account cannot be disabled here');
@@ -315,7 +362,8 @@ export class ErpService {
     const actor = await this.prisma.user.findUnique({ where: { id: actorId }, select: { isSuperAdmin: true } });
     if (!actor?.isSuperAdmin) throw new ForbiddenException('Only a super admin can assign admin permissions');
     const current = await this.prisma.user.findUnique({ where: { id }, select: { role: true, adminPermissions: true, isSuperAdmin: true } });
-    if (!current || current.role !== UserRole.ADMIN || current.isSuperAdmin) throw new NotFoundException('Scoped admin account not found');
+    const staffRoles = new Set<UserRole>([UserRole.ADMIN, UserRole.WAREHOUSE, UserRole.DELIVERY, UserRole.FINANCE, UserRole.SUPPORT]);
+    if (!current || !staffRoles.has(current.role) || current.isSuperAdmin) throw new NotFoundException('Staff account not found');
     const safePermissions = permissions as AdminPermission[];
     const updated = await this.prisma.user.update({ where: { id }, data: { adminPermissions: safePermissions }, select: { id: true, name: true, adminPermissions: true } });
     await this.prisma.auditEvent.create({ data: { actorId, action: 'STAFF_PERMISSIONS_UPDATED', entityType: 'User', entityId: id, before: { permissions: current.adminPermissions }, after: { permissions: safePermissions } } });

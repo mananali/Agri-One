@@ -1504,6 +1504,71 @@
 .agri-contact-form textarea{min-height:132px;resize:vertical}
 .agri-contact-form input:focus,.agri-contact-form textarea:focus{border-color:#28a56a;background:#fff;box-shadow:0 0 0 4px #28a56a1c;outline:0}
 .agri-contact-form input::placeholder,.agri-contact-form textarea::placeholder{color:#94a8a0}
+.staff-role-description{color:#728174;font-size:11px;font-weight:500;line-height:1.4}
+/* Mobile staff workspace: keep every permitted module reachable in a compact drawer. */
+.admin-mobile-menu-toggle,.admin-mobile-menu-backdrop{display:none}
+.admin-mobile-drawer-heading{display:none}
+@media(max-width:700px){
+  .admin-console{min-height:100dvh;overflow-x:hidden;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .admin-console .admin-sidebar{position:fixed!important;inset:0 auto 0 0!important;z-index:42!important;width:min(86vw,330px)!important;height:100dvh;padding:16px 14px max(16px,env(safe-area-inset-bottom))!important;overflow-x:hidden;overflow-y:auto;transform:translateX(-105%);transition:transform .22s ease;box-shadow:12px 0 34px #102b3840}
+  .admin-console .admin-sidebar.is-mobile-open{transform:translateX(0)}
+  .admin-console .admin-mobile-menu-backdrop{position:fixed;inset:0;z-index:41;display:block;width:100%;height:100%;border:0;background:#10231f75;backdrop-filter:blur(2px)}
+  .admin-console .admin-mobile-drawer-heading{display:flex;position:sticky;top:-16px;z-index:2;align-items:center;justify-content:space-between;gap:10px;margin:0 -14px 12px;padding:12px 16px 13px;border-bottom:1px solid #ffffff20;background:linear-gradient(105deg,#153d38,#12312f)}
+  .admin-console .admin-mobile-drawer-heading>div{display:grid;gap:3px;min-width:0}
+  .admin-console .admin-mobile-drawer-heading span{color:#9bd7b5;font-size:9px;font-weight:900;letter-spacing:1.2px}
+  .admin-console .admin-mobile-drawer-heading b{color:#fff;font-size:17px;line-height:1.2}
+  .admin-console .admin-mobile-drawer-heading small{color:#b3c9c6;font-size:10px}
+  .admin-console .admin-mobile-drawer-heading>button{display:grid;place-items:center;flex:none;width:36px;height:36px;border:1px solid #ffffff35;border-radius:11px;background:#ffffff12;color:#fff;font-size:17px}
+  .admin-console .admin-brand{padding:4px 7px 14px}
+  .admin-console .admin-side-label{display:block;padding:12px 8px 9px}
+  .admin-console .admin-sidebar nav{display:grid;gap:8px;overflow:visible;padding:0;scrollbar-width:none}
+  .admin-console .admin-nav-group{display:grid;gap:4px;width:100%;min-width:0}
+  .admin-console .admin-nav-group-label{display:block;padding:7px 9px 3px;color:#a9c0c2;font-size:10px;font-weight:850;letter-spacing:1px;text-transform:uppercase}
+  .admin-console .admin-nav-item{position:static;display:grid;width:100%;min-width:0}
+  .admin-console .admin-nav-group{padding:2px 0 8px;border-bottom:1px solid #ffffff17}
+  .admin-console .admin-nav-group:last-child{border-bottom:0}
+  .admin-console .admin-nav-group-label{padding:9px 9px 5px;color:#9bb8b8;font-size:9px}
+  .admin-console .admin-sidebar nav button.is-active{background:linear-gradient(100deg,#e9f8ee,#f4fbf6);box-shadow:inset 3px 0 #28a866;color:#075d35}
+  .admin-console .admin-sidebar nav button.is-active>span{background:#d9f0e1;color:#087444}
+  .admin-console .admin-sidebar nav button>i{margin-left:auto}
+  .admin-console .admin-nav-expand-indicator{display:grid;place-items:center;width:22px;height:22px;margin-left:auto;border-radius:7px;background:#ffffff12;color:#b6cfca;font-size:15px;font-weight:800}
+  .admin-console .admin-sidebar nav button.is-active .admin-nav-expand-indicator{background:#d9f0e1;color:#087444}
+  .admin-console .admin-nested-nav{margin-left:15px}
+  .admin-console .admin-subnav button.is-active{background:#ffffff1c;color:#fff}
+  .admin-console .admin-sidebar nav button{width:100%;min-height:46px;flex:none;justify-content:flex-start;gap:11px;padding:0 11px;border-radius:10px;font-size:13px}
+  .admin-console .admin-sidebar nav button>span{width:26px;height:26px;font-size:13px}
+  .admin-console .admin-subnav,.admin-console .finance-sidebar-subnav,.admin-console .admin-nav-item>.finance-sidebar-subnav{position:static;display:grid;gap:3px;width:auto;max-width:none;max-height:none;overflow:visible;margin:3px 0 5px 12px;padding:5px 0 5px 10px;border-top:0;border-left:1px solid #ffffff32;background:transparent;box-shadow:none}
+  .admin-console .admin-subnav button,.admin-console .finance-sidebar-subnav button{width:100%;min-height:40px;flex:none;justify-content:flex-start;padding:0 9px;font-size:12px}
+  .admin-console .admin-side-bottom{display:flex;margin-top:auto;padding:14px 5px 4px}
+  .admin-console .admin-main{width:100%;min-width:0;margin:0}
+  .admin-console .admin-topbar{position:fixed;inset:0 0 auto;z-index:40;width:100%;height:64px;gap:9px;padding:0 11px;border-bottom:1px solid #075d35;background:linear-gradient(105deg,#064d2a 0%,#087443 58%,#12834a 100%);color:#f5fff8;box-shadow:0 5px 16px #064d2a24;backdrop-filter:blur(12px)}
+  .admin-console .admin-main{padding-top:64px}
+  .admin-console .admin-topbar>div:first-of-type{color:#fff}
+  .admin-console .admin-topbar>div:first-of-type span{color:#c7e8d1}
+  .admin-console .admin-topbar>div:last-child{display:flex;flex:none;align-items:center;gap:6px;color:#e7f6ec;font-size:11px;white-space:nowrap}
+  .admin-console .admin-topbar .admin-live-dot{width:7px;height:7px;box-shadow:0 0 0 3px #ffffff20}
+  .admin-console .admin-topbar .admin-live-label{font-size:10px;font-weight:750}
+  .admin-console .admin-topbar .admin-mobile-menu-toggle{display:flex;flex:none;align-items:center;justify-content:center;gap:7px;min-width:82px;height:42px;margin:0;padding:0 10px;border:1px solid #ffffff50;border-radius:11px;background:#ffffff16;color:#fff;font-size:12px;font-weight:850;box-shadow:inset 0 1px #ffffff12}
+  .admin-console .admin-mobile-menu-toggle>span:first-child{font-size:17px;line-height:1}
+  .admin-console .admin-topbar>div:first-of-type{min-width:0;flex:1;overflow:hidden;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+  .admin-console .admin-topbar>div:last-child{gap:6px}
+  .admin-console .admin-topbar button:not(.admin-mobile-menu-toggle){display:inline-flex;align-items:center;justify-content:center;min-width:70px;height:40px;margin:0;padding:0 10px;border:1px solid #ffffff45;border-radius:10px;background:#ffffff13;color:#fff;font-size:12px;font-weight:800}
+  .admin-console .admin-page{width:100%;max-width:none;margin:0;padding:16px 12px 20px}
+  .admin-console .admin-page-heading{align-items:flex-start;gap:8px;margin-bottom:14px}
+  .admin-console .admin-page-heading h1{font-size:24px;line-height:1.15}
+  .admin-console .admin-page-heading p{font-size:12px;line-height:1.45}
+  .admin-console .admin-panel{padding:13px;border-radius:13px}
+  .admin-console .admin-panel-title{gap:8px}
+  .admin-console .admin-panel-title h2{font-size:15px}
+  .admin-console .admin-panel-title p{font-size:11px;line-height:1.45}
+  .admin-console .admin-form-row{grid-template-columns:minmax(0,1fr)}
+  .admin-console .admin-form-fields input,.admin-console .admin-form-fields select,.admin-console .admin-form-fields textarea{min-height:44px;font-size:16px}
+  .admin-console .admin-form-fields textarea{min-height:100px}
+  .admin-console .admin-primary,.admin-console .admin-secondary,.admin-console .admin-danger,.admin-console .admin-approve{min-height:42px}
+  .admin-console .admin-table-scroll{overscroll-behavior-x:contain;border-radius:10px}
+  .admin-console .admin-notice{right:10px;bottom:max(10px,env(safe-area-inset-bottom));left:10px;padding:12px;border-radius:11px;text-align:center}
+}
+@media(max-width:380px){.admin-console .admin-topbar{gap:6px;padding:0 8px}.admin-console .admin-topbar .admin-mobile-menu-toggle{min-width:68px;padding:0 7px;font-size:11px}.admin-console .admin-topbar>div:first-of-type{font-size:10px}.admin-console .admin-topbar .admin-topbar-refresh{min-width:58px;padding:0 7px;font-size:11px}.admin-console .admin-page{padding-right:9px;padding-left:9px}.admin-console .admin-stat-grid{grid-template-columns:1fr 1fr}}
 .agri-contact-form .agri-primary-button{min-height:50px;border-radius:10px;background:linear-gradient(100deg,#07843c,#056a37);box-shadow:0 7px 16px #07843c26;font-size:15px}
 @media(max-width:760px){.agri-contact-page>.banner-contact{min-height:130px;padding:22px;border-radius:16px}.agri-contact-page>.banner-contact h1{font-size:34px}.agri-contact-layout{gap:16px;margin:20px 0 36px}.agri-contact-details{padding:22px;border-radius:16px}.agri-contact-details h2{font-size:32px}.agri-contact-details>p{font-size:15px}.agri-contact-form{padding:22px;border-radius:16px}.agri-contact-form h2{font-size:22px}}
 @media(max-width:480px){.agri-contact-details{padding:18px}.agri-contact-details h2{font-size:29px}.agri-contact-form{padding:18px}.agri-contact-form input,.agri-contact-form textarea{font-size:14px}}

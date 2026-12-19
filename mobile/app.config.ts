@@ -1,5 +1,5 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
-import { withAndroidManifest } from "@expo/config-plugins";
+import { withAndroidManifest } from "expo/config-plugins";
 
 const withAndroidCleartextTraffic = (config: ExpoConfig, enabled: boolean): ExpoConfig =>
   withAndroidManifest(config, config => {
@@ -15,6 +15,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const isDevelopment = process.env.APP_ENV ? process.env.APP_ENV === "development" : process.env.NODE_ENV === "development";
   const plugins = [
     ...(config.plugins ?? []),
+    "expo-font",
+    "expo-sharing",
+    "expo-status-bar",
+    "expo-web-browser",
     [withAndroidCleartextTraffic, isDevelopment],
   ] as ExpoConfig["plugins"];
 

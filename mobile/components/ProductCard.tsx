@@ -1,5 +1,5 @@
 import { AgriText as Text } from "./AgriText";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Alert, Animated, Easing, Image, Modal, Pressable, StyleSheet, useWindowDimensions, View, type ImageSourcePropType } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -37,7 +37,7 @@ export function ProductCard({ product, cardWidth }: { product: Product; cardWidt
   const flightProgress = useRef(new Animated.Value(0)).current;
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const offer = bestOffer(product);
+  const offer = useMemo(() => bestOffer(product), [product]);
   const available = (offer?.availableStock ?? 0) >= (offer?.minimumOrderQuantity ?? 1);
   const source = productImageSource(product);
   const sample = product.id.startsWith("demo-product-");
@@ -73,9 +73,10 @@ export function ProductCard({ product, cardWidth }: { product: Product; cardWidt
       <View style={styles.priceRow}><Text style={styles.price}>{offer ? money(offer.price) : "Price on request"}</Text>{offer?.mrp && Number(offer.mrp) > Number(offer.price) && <Text style={styles.mrp}>{money(offer.mrp)}</Text>}</View>
       <Pressable disabled={!available} onHoverIn={() => setAddHovered(true)} onHoverOut={() => setAddHovered(false)} onPress={event => { event.stopPropagation(); addProductToCart(); }} style={({ pressed }) => [styles.add, !available && styles.addDisabled, addHovered && available && styles.addHover, pressed && available && styles.addPressed]}><Text style={[styles.addText, !available && styles.addTextDisabled]}>{available ? sample ? "+  Add to preview cart" : "+  Add to cart" : "Unavailable"}</Text></Pressable>
     </View>
-    <Modal transparent visible={Boolean(flyingImage)} animationType="none" statusBarTranslucent onRequestClose={() => setFlyingImage(null)}>
-      {flyingImage && <View pointerEvents="none" style={styles.flightOverlay}><Animated.Image source={source} resizeMode="contain" style={[styles.flyingImage, { left: flyingImage.left, top: flyingImage.top, width: flyingImage.size, height: flyingImage.size, opacity, transform: [{ translateX }, { translateY }, { rotate }, { scale }] }]} /></View>}
+    {flyingImage && <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={() => setFlyingImage(null)}>
+      <View pointerEvents="none" style={styles.flightOverlay}><Animated.Image source={source} resizeMode="contain" style={[styles.flyingImage, { left: flyingImage.left, top: flyingImage.top, width: flyingImage.size, height: flyingImage.size, opacity, transform: [{ translateX }, { translateY }, { rotate }, { scale }] }]} /></View>
     </Modal>
+    }
   </Pressable>;
 }
 

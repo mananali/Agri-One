@@ -1,6 +1,6 @@
 import { Tabs, router } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
+import type { BottomTabBarProps } from "expo-router/build/layouts/Tabs";
 import { useEffect } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,7 +19,7 @@ const tabIcons = {
   account: { ios: "person.crop.circle", android: "person", web: "person" },
 } as const;
 
-function AgriTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+function AgriTabBar({ state, descriptors, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const { cart } = useAppStore();
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -43,10 +43,8 @@ function AgriTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
           accessibilityLabel={options.tabBarAccessibilityLabel ?? label}
           testID={options.tabBarButtonTestID}
           onPress={() => {
-            const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-            if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
+            if (!focused) navigateToTab(route.key);
           }}
-          onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}
           style={({ pressed }) => [styles.tab, focused && styles.focusedTab, pressed && styles.pressed]}>
           {index > 0 && <View pointerEvents="none" style={styles.divider} />}
           <View style={styles.iconBox}>

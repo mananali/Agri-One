@@ -1,12 +1,13 @@
 import { AgriText as Text } from "../components/AgriText";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, EmptyState, Field, Panel } from "../components/Controls";
-import { API_BASE, apiRequest, money, type CatalogCategory, type OrganizationRecord, type Product, type User } from "../src/api";
+import { apiRequest, money, type CatalogCategory, type OrganizationRecord, type Product, type User } from "../src/api";
 import { useAppStore } from "../src/store";
 import { colors } from "../src/theme";
+import { AdminMobilePortal } from "../components/AdminMobilePortal";
 
 type Page<T> = { data: T[] };
 type SupplierOrder = { id: string; status: string; fulfillmentNumber: string; total: number | string; createdAt: string; customerOrder: { orderNumber: string; deliveryDistrict: string; deliveryPinCode: string; createdAt: string }; lines: Array<{ id: string; productNameSnapshot: string; quantity: number }> };
@@ -14,7 +15,6 @@ type AdminOverview = { users: number; retailers: number; suppliers: number; prod
 type AdminAccess = { isSuperAdmin: boolean; adminPermissions: string[] };
 type AdminUser = { id: string; name: string; email: string; role: string; status: string; organization: { name: string } | null };
 type AdminOrder = { id: string; orderNumber: string; status: string; total: number | string; retailer: { name: string } };
-const ADMIN_PANEL_URL = process.env.EXPO_PUBLIC_ADMIN_URL ?? `${API_BASE.replace(/\/api\/v1\/?$/, "").replace(":3001", ":3000")}/admin`;
 
 function SupplierStockCard({ offerId, name, available, token, onUpdated }: { offerId: string; name: string; available: number; token: string; onUpdated: () => void }) {
   const [quantity, setQuantity] = useState(String(available));
@@ -31,7 +31,7 @@ function SupplierStockCard({ offerId, name, available, token, onUpdated }: { off
 }
 
 export default function WorkspaceScreen() {
-  const { token, user, organization, categories, products, loadCatalog } = useAppStore();
+  const { token, user, organization, categories, products, loadCatalog, signOut } = useAppStore();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [overview, setOverview] = useState<AdminOverview | null>(null);
@@ -56,28 +56,11 @@ export default function WorkspaceScreen() {
 
   const load = useCallback(async () => {
     if (!token || !user) { setBusy(false); return; }
+    if (user.role !== "SUPPLIER") { setBusy(false); return; }
     setBusy(true); setError("");
     try {
-      if (user.role === "SUPPLIER") {
-        const result = await apiRequest<SupplierOrder[]>("/orders", token);
-        setOrders(result);
-      } else if (user.role === "ADMIN") {
-        const access = await apiRequest<AdminAccess>("/admin/access", token);
-        setAdminAccess(access);
-        const can = (permission: string) => access.isSuperAdmin || access.adminPermissions.includes(permission);
-        const [stats, organizationPage, productPage, userPage, orderPage] = await Promise.all([
-          can("REPORTS") ? apiRequest<AdminOverview>("/admin/overview", token) : Promise.resolve(null),
-          can("RETAILERS") ? apiRequest<Page<OrganizationRecord>>("/admin/organizations?page=1&status=PENDING", token) : Promise.resolve({ data: [] as OrganizationRecord[] }),
-          can("CATALOG") ? apiRequest<Page<Product>>("/admin/products/pending?page=1", token) : Promise.resolve({ data: [] as Product[] }),
-          can("USERS") ? apiRequest<Page<AdminUser>>("/admin/users?page=1&pageSize=50", token) : Promise.resolve({ data: [] as AdminUser[] }),
-          can("ORDERS") ? apiRequest<Page<AdminOrder>>("/admin/orders?page=1&pageSize=50", token) : Promise.resolve({ data: [] as AdminOrder[] }),
-        ]);
-        setOverview(stats);
-        setOrganizations(organizationPage.data);
-        setPendingProducts(productPage.data);
-        setAdminUsers(userPage.data);
-        setAdminOrders(orderPage.data);
-      }
+      const result = await apiRequest<SupplierOrder[]>("/orders", token);
+      setOrders(result);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load your workspace."); }
     finally { setBusy(false); }
   }, [token, user]);
@@ -127,16 +110,16 @@ export default function WorkspaceScreen() {
   }
 
   if (!token || !user) return <SafeAreaView style={styles.safe} edges={["top"]}><EmptyState title="Sign in to open your workspace" detail="Retailer, supplier and admin tools are available after signing in." action={<Button title="Sign in" onPress={() => router.push("/login")}/>}/></SafeAreaView>;
-  if (busy) return <SafeAreaView style={styles.safe} edges={["top"]}><ActivityIndicator color={colors.green} style={{ marginTop: 50 }}/></SafeAreaView>;
   const isSupplier = user.role === "SUPPLIER";
-  const isAdmin = user.role === "ADMIN";
+  const isAdmin = ["ADMIN", "WAREHOUSE", "DELIVERY", "FINANCE", "SUPPORT"].includes(user.role);
   const adminCan = (permission: string) => adminAccess.isSuperAdmin || adminAccess.adminPermissions.includes(permission);
+  if (isAdmin) return <AdminMobilePortal token={token} onSignOut={() => { void signOut().finally(() => router.replace("/login")); }}/>;
+  if (busy) return <SafeAreaView style={styles.safe} edges={["top"]}><ActivityIndicator color={colors.green} style={{ marginTop: 50 }}/></SafeAreaView>;
   const ownOffers = isSupplier && organization ? products.flatMap(product => product.offers.filter(offer => offer.seller?.id === organization.id).map(offer => ({ product, offer }))) : [];
   return <SafeAreaView style={styles.safe} edges={["top"]}><ScrollView contentContainerStyle={styles.content}>
     <Text style={styles.eyebrow}>{isAdmin ? "ADMINISTRATION" : isSupplier ? "SUPPLIER PORTAL" : "RETAILER ACCOUNT"}</Text>
     <Text style={styles.title}>{isAdmin ? "Operations" : isSupplier ? "Supplier workspace" : "Business workspace"}</Text>
     <Text style={styles.subtitle}>{organization?.name ?? user.name} · {user.email}</Text>
-    {isAdmin && <Panel style={styles.summary}><Text style={styles.summaryTitle}>Full admin dashboard</Text><Text style={styles.summaryText}>Open the complete web dashboard for finance, purchases, delivery, staff permissions, reports and settings.</Text><Button title="Open full admin panel" onPress={() => { void Linking.openURL(ADMIN_PANEL_URL).catch(() => Alert.alert("Could not open admin panel", `Check the admin website address: ${ADMIN_PANEL_URL}`)); }}/><Text style={styles.meta}>{ADMIN_PANEL_URL}</Text></Panel>}
     {!!error && <Panel style={styles.errorPanel}><Text style={styles.error}>{error}</Text><Button title="Try again" variant="outline" onPress={load}/></Panel>}
     {isAdmin && overview && <><Text style={styles.sectionTitle}>Platform overview</Text><View style={styles.stats}>{[["Retailers", overview.retailers], ["Suppliers", overview.suppliers], ["Products", overview.products], ["Orders", overview.orders]].map(([label, value]) => <Panel key={label} style={styles.stat}><Text style={styles.statValue}>{value}</Text><Text style={styles.statLabel}>{label}</Text></Panel>)}</View><Panel style={styles.summary}><Text style={styles.summaryTitle}>Needs review</Text><Text style={styles.summaryText}>{overview.pendingOrganizations} businesses · {overview.pendingProducts} products</Text><Text style={styles.summaryText}>Confirmed order revenue: {money(overview.revenue)}</Text></Panel></>}
     {isAdmin && adminCan("RETAILERS") && <><Text style={styles.sectionTitle}>Business verification</Text>{organizations.length ? organizations.map(org => <Panel key={org.id} style={styles.record}><View style={styles.recordTop}><Text style={styles.recordName}>{org.name}</Text><Text style={styles.status}>{org.type}</Text></View><Text style={styles.meta}>{org.email ?? "No email"} · {org.verificationStatus.replaceAll("_", " ")}</Text><View style={styles.actions}><Button title="Approve" onPress={() => void reviewOrganization(org.id, "APPROVED")} style={styles.action}/><Button title="Needs correction" variant="outline" onPress={() => void reviewOrganization(org.id, "NEEDS_CORRECTION")} style={styles.action}/></View></Panel>) : <Text style={styles.muted}>No businesses are waiting for review.</Text>}</>}

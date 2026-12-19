@@ -16,7 +16,7 @@ const publicUploadsRoot = resolve(process.env.UPLOADS_DIR || join(process.cwd(),
 
 @ApiTags('admin')
 @ApiBearerAuth()
-@Roles('ADMIN')
+@Roles('ADMIN', 'WAREHOUSE', 'DELIVERY', 'FINANCE', 'SUPPORT')
 @Controller('admin')
 export class AdminController {
   constructor(private readonly admin: AdminService) {}
@@ -29,7 +29,11 @@ export class AdminController {
   @Patch('organizations/:organizationId/documents/:documentId/review') reviewComplianceDocument(@Req() req: AuthenticatedRequest, @Param('organizationId') organizationId: string, @Param('documentId') documentId: string, @Body() dto: ReviewKycDocumentDto) { return this.admin.reviewComplianceDocument(req.user.sub, organizationId, documentId, dto); }
   @Patch('organizations/:organizationId/certificate-applications/:applicationId/review') reviewCertificateApplication(@Req() req: AuthenticatedRequest, @Param('organizationId') organizationId: string, @Param('applicationId') applicationId: string, @Body() dto: ReviewCertificateApplicationDto) { return this.admin.reviewCertificateApplication(req.user.sub, organizationId, applicationId, dto); }
   @Patch('orders/:orderNumber/returns/:returnId/review') reviewOrderReturn(@Req() req: AuthenticatedRequest, @Param('orderNumber') orderNumber: string, @Param('returnId') returnId: string, @Body() dto: ReviewReturnRequestDto) { return this.admin.reviewReturnRequest(req.user.sub, orderNumber, returnId, dto); }
-  @Get('products/pending') pendingProducts(@Query('page') page?: string) { return this.admin.pendingProducts(page ? Number(page) : 1); }
+  @Get('products/pending') pendingProducts(@Query('page') page?: string) {
+    const pageNumber = page === undefined ? 1 : Number(page);
+    if (!Number.isInteger(pageNumber) || pageNumber < 1) throw new BadRequestException('page must be a positive integer');
+    return this.admin.pendingProducts(pageNumber);
+  }
   @Get('products') products(@Query() query: AdminListQueryDto) { return this.admin.listProducts(query); }
   @Post('products') createProduct(@Req() req: AuthenticatedRequest, @Body() dto: AdminProductDto) { return this.admin.createProduct(req.user.sub, dto); }
   @Patch('products/:id') updateProduct(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminProductDto) { return this.admin.updateProduct(req.user.sub, id, dto); }

@@ -6,7 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint app components lib"
+    "lint": "eslint app components lib",
+    "typecheck": "tsc --noEmit --incremental false",
+    "check:web": "npm run lint && npm run typecheck",
+    "check:mobile": "npm --prefix mobile run check",
+    "check:api": "npm --prefix backend run check",
+    "check:all": "npm run check:web && npm run check:mobile && npm run check:api"
   },
   "dependencies": {
     "next": "16.4.6",

@@ -2,6 +2,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Request, Response } from 'express';
 import { join, resolve } from 'node:path';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
@@ -11,7 +12,7 @@ function isPrivateDevelopmentOrigin(origin: string) {
     const url = new URL(origin);
     const hostname = url.hostname.toLowerCase();
     if ((hostname.endsWith('.exp.direct') || hostname.endsWith('.expo.dev')) && url.protocol === 'https:') return true;
-    if (url.protocol !== 'http:' || !['', '3000', '8081', '8082'].includes(url.port)) return false;
+    if (url.protocol !== 'http:' || !['', '3000', '3001', '8081', '8082'].includes(url.port)) return false;
     if (hostname === 'localhost') return true;
 
     const octets = hostname.split('.').map(Number);
@@ -44,7 +45,7 @@ async function bootstrap() {
     try { const url = new URL(origin); return url.protocol !== 'https:' || url.origin !== origin; }
     catch { return true; }
   }))) throw new Error('FRONTEND_ORIGINS must contain exact HTTPS origins in production');
-  if (!isProduction) frontendOrigins.push('http://localhost:8081', 'http://127.0.0.1:8081', 'http://localhost:8082', 'http://127.0.0.1:8082');
+  if (!isProduction) frontendOrigins.push('http://localhost:3001', 'http://127.0.0.1:3001', 'http://localhost:8081', 'http://127.0.0.1:8081', 'http://localhost:8082', 'http://127.0.0.1:8082');
   const allowedOrigins = new Set(frontendOrigins);
   app.enableCors({
     origin: (origin, callback) => {
@@ -56,6 +57,9 @@ async function bootstrap() {
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, transformOptions: { enableImplicitConversion: true } }));
   const swagger = new DocumentBuilder().setTitle('Agri-One API').setDescription('B2B agriculture marketplace API. Business and catalogue records are scoped by organization.').setVersion('1.0').addBearerAuth().build();
   if (!isProduction) SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swagger));
+  app.getHttpAdapter().getInstance().get('/', (_request: Request, response: Response) => {
+    response.redirect(302, isProduction ? frontendOrigins[0] : 'http://localhost:3001');
+  });
   await app.listen(config.get<number>('PORT') ?? 3001);
 }
 

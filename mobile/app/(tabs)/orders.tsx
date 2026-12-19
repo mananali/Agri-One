@@ -10,6 +10,7 @@ import { Button, EmptyState, Panel } from "../../components/Controls";
 import { apiRequest, imageSource, money, type Order, type Offer, type Product } from "../../src/api";
 import { useAppStore } from "../../src/store";
 import { colors } from "../../src/theme";
+import { getCachedValue, setCachedValue } from "../../src/query-cache";
 
 type OrderFilter = "ALL" | "IN_TRANSIT" | "DELIVERED";
 const delivered = (status: string) => status === "DELIVERED";
@@ -18,7 +19,7 @@ const titleStatus = (status: string) => status.replaceAll("_", " ").toLowerCase(
 
 export default function OrdersScreen() {
   const { token, user, products, addToCart } = useAppStore();
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<Order[]>(() => token ? getCachedValue<Order[]>(`orders:${user?.id ?? token}`) ?? [] : []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<OrderFilter>("ALL");
@@ -30,19 +31,25 @@ export default function OrdersScreen() {
 
   const load = useCallback(async () => {
     if (!token) return;
-    setLoading(true); setError("");
+    const cached = getCachedValue<Order[]>(`orders:${user?.id ?? token}`);
+    if (cached) setOrders(cached);
+    setLoading(!cached); setError("");
     try {
       if (user?.role === "SUPPLIER") {
         const fulfillments = await apiRequest<Array<{ id: string; fulfillmentNumber: string; status: string; total: number | string; createdAt: string; customerOrder: { orderNumber: string } }>>("/orders", token);
-        setOrders(fulfillments.map(item => ({ id: item.id, orderNumber: item.customerOrder.orderNumber, status: item.status, total: item.total, createdAt: item.createdAt })));
-      } else setOrders(await apiRequest<Order[]>("/orders", token));
+        const next = fulfillments.map(item => ({ id: item.id, orderNumber: item.customerOrder.orderNumber, status: item.status, total: item.total, createdAt: item.createdAt }));
+        setOrders(next);
+        setCachedValue(`orders:${user?.id ?? token}`, next);
+      } else {
+        const next = await apiRequest<Order[]>("/orders", token);
+        setOrders(next);
+        setCachedValue(`orders:${user?.id ?? token}`, next);
+      }
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load orders."); }
     finally { setLoading(false); }
   }, [token, user?.role]);
   useFocusEffect(useCallback(() => {
     void load();
-    const timer = setInterval(() => void load(), 30_000);
-    return () => clearInterval(timer);
   }, [load]));
 
   const counts = useMemo(() => ({ all: orders.length, transit: orders.filter(order => inTransit(order.status)).length, delivered: orders.filter(order => delivered(order.status)).length }), [orders]);

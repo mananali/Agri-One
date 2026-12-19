@@ -12,6 +12,12 @@ import { getApiBase, getApiOrigin } from "@/lib/api-base";
 
 const EMPTY_MARKETPLACE_PRODUCTS: MarketplaceProduct[] = [];
 
+function mergeMarketplaceProducts(current: MarketplaceProduct[], incoming: MarketplaceProduct[]) {
+  const products = new Map(current.map((product) => [product.id, product]));
+  for (const product of incoming) products.set(product.id, product);
+  return [...products.values()];
+}
+
 type CartLine = { id: string; quantity: number };
 type ServerCartEntry = { offerId: string; quantity: number; product: Omit<CatalogRecord, "offers">; offer: CatalogOffer };
 const API_BASE = getApiBase;
@@ -31,19 +37,24 @@ function useCommunityStats() {
 }
 
 function AnimatedCommunityCount({ value, showPlus = false }: { value: number; showPlus?: boolean }) {
-  const [shown, setShown] = useState(0);
+  const [counter, setCounter] = useState({ target: value, shown: 0 });
+  const shown = counter.target === value ? counter.shown : 0;
   useEffect(() => {
-    if (value <= 0) { setShown(0); return; }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setShown(value); return; }
+    if (value <= 0) return;
+    const updateCount = (count: number) => setCounter({ target: value, shown: count });
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const frame = window.requestAnimationFrame(() => updateCount(value));
+      return () => window.cancelAnimationFrame(frame);
+    }
     const countDuration = 1500;
     const pauseDuration = 850;
     let cycleStartedAt = performance.now();
     let frame = 0;
     const animate = (now: number) => {
       const elapsed = now - cycleStartedAt;
-      if (elapsed < countDuration) setShown(Math.min(value, Math.floor((elapsed / countDuration) * value)));
-      else if (elapsed < countDuration + pauseDuration) setShown(value);
-      else { cycleStartedAt = now; setShown(0); }
+      if (elapsed < countDuration) updateCount(Math.min(value, Math.floor((elapsed / countDuration) * value)));
+      else if (elapsed < countDuration + pauseDuration) updateCount(value);
+      else { cycleStartedAt = now; updateCount(0); }
       frame = window.requestAnimationFrame(animate);
     };
     frame = window.requestAnimationFrame(animate);
@@ -231,7 +242,7 @@ export function AgriHeader() {
   useEffect(() => {
     const refresh = () => { void refreshServerCart().catch(() => undefined); };
     refresh();
-    const timer = window.setInterval(refresh, 30_000);
+    const timer = window.setInterval(refresh, 120_000);
     window.addEventListener("focus", refresh);
     window.addEventListener("agri-auth-change", refresh);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); window.removeEventListener("agri-auth-change", refresh); };
@@ -350,7 +361,7 @@ export function MarketplaceHome() {
     const controller = new AbortController();
     const load = () => {
       void fetch(`${API_BASE()}/catalog/home-category-cards`, { signal: controller.signal, cache: "no-store" }).then((response) => response.ok ? response.json() as Promise<Record<string, string>> : {}).then((items) => { if (active) setHomeCategoryImages(items); }).catch(() => undefined);
-      void fetchCatalogProducts({ signal: controller.signal }).then((items) => { if (active) { setHomeProducts(items); setCatalogError(""); syncCartProductSnapshots(items, true); } }).catch((error) => { if (active && error instanceof Error && error.name !== "AbortError") { setHomeProducts([]); setCatalogError(error.message); } });
+      void fetchCatalogProducts({ signal: controller.signal, onProgress: (items) => { if (active) setHomeProducts((current) => mergeMarketplaceProducts(current, items)); } }).then((items) => { if (active) { setHomeProducts(items); setCatalogError(""); syncCartProductSnapshots(items, true); } }).catch((error) => { if (active && error instanceof Error && error.name !== "AbortError") { setHomeProducts([]); setCatalogError(error.message); } });
       void fetchCatalogBrands(controller.signal).then((items) => { if (active) setHomeBrands(items); }).catch(() => { if (active) setHomeBrands([]); });
       void fetchCatalogCategories(controller.signal).then((items) => { if (active) setActiveCategories(items); }).catch(() => { if (active) setActiveCategories([]); });
       void fetchCatalogPromotions(controller.signal).then((items) => { if (active) setPromotions(items); }).catch(() => { if (active) setPromotions([]); });
@@ -360,7 +371,7 @@ export function MarketplaceHome() {
       void fetchCatalogHomeTopSelling(controller.signal).then((items) => { if (active) setTopSelling(items); }).catch(() => { if (active) setTopSelling(null); });
     };
     load();
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 30_000);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 120_000);
     window.addEventListener("focus", load);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
   }, []);
@@ -410,6 +421,7 @@ export function MarketplaceHome() {
 export function ProductsListingPage({ initialCategory = "All Products", initialSearch = "" }: { initialCategory?: string; initialSearch?: string }) {
   const [category, setCategory] = useState(initialCategory);
   const [search, setSearch] = useState(initialSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
   const [sort, setSort] = useState("Popular");
   const [priceLimit, setPriceLimit] = useState(2500);
   const [page, setPage] = useState(1);
@@ -418,18 +430,22 @@ export function ProductsListingPage({ initialCategory = "All Products", initialS
   const [catalogCategories, setCatalogCategories] = useState<CatalogCategory[]>([]);
   const [catalogError, setCatalogError] = useState("");
   useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  useEffect(() => {
     const categorySlug = category === "All Products" ? undefined : category.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     let active = true;
     const controller = new AbortController();
     const load = () => {
-      void fetchCatalogProducts({ category: categorySlug, search, signal: controller.signal }).then((items) => { if (active) { setCatalogProducts(items); setCatalogError(""); syncCartProductSnapshots(items, !categorySlug && !search.trim()); } }).catch((error) => { if (active && error instanceof Error && error.name !== "AbortError") { setCatalogProducts([]); setCatalogError(error.message); } });
+      void fetchCatalogProducts({ category: categorySlug, search: debouncedSearch, signal: controller.signal, onProgress: (items) => { if (active) setCatalogProducts((current) => mergeMarketplaceProducts(current ?? [], items)); } }).then((items) => { if (active) { setCatalogProducts(items); setCatalogError(""); syncCartProductSnapshots(items, !categorySlug && !debouncedSearch.trim()); } }).catch((error) => { if (active && error instanceof Error && error.name !== "AbortError") { setCatalogProducts([]); setCatalogError(error.message); } });
       void fetchCatalogCategories(controller.signal).then((items) => { if (active) setCatalogCategories(items); }).catch(() => { if (active) setCatalogCategories([]); });
     };
     load();
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 30_000);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 120_000);
     window.addEventListener("focus", load);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
-  }, [category, search]);
+  }, [category, debouncedSearch]);
   const sourceProducts = catalogProducts ?? EMPTY_MARKETPLACE_PRODUCTS;
   const visible = useMemo(() => {
     const categorySlug = category.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -454,11 +470,11 @@ export function CategoriesLandingPage() {
     const controller = new AbortController();
     const load = () => {
       void fetchCatalogCategories(controller.signal).then((items) => { if (active) setLiveCategories(items); }).catch(() => { if (active) setLiveCategories([]); });
-      void fetchCatalogProducts({ signal: controller.signal }).then((items) => { if (active) setCategoryProducts(items); }).catch(() => { if (active) setCategoryProducts([]); });
+      void fetchCatalogProducts({ signal: controller.signal, onProgress: (items) => { if (active) setCategoryProducts((current) => mergeMarketplaceProducts(current, items)); } }).then((items) => { if (active) setCategoryProducts(items); }).catch(() => { if (active) setCategoryProducts([]); });
       void fetch(`${API_BASE()}/catalog/home-category-cards`, { signal: controller.signal, cache: "no-store" }).then((response) => response.ok ? response.json() as Promise<Record<string, string>> : {}).then((items) => { if (active) setHomeCategoryImages(items); }).catch(() => { if (active) setHomeCategoryImages({}); });
     };
     load();
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 30_000);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 120_000);
     window.addEventListener("focus", load);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
   }, []);
@@ -482,7 +498,7 @@ export function BrandsLandingPage() {
     const controller = new AbortController();
     const load = () => { void fetchCatalogBrands(controller.signal).then((items) => { if (active) { setBrands(items); setError(""); } }).catch((cause) => { if (active && cause instanceof Error && cause.name !== "AbortError") { setBrands([]); setError(cause.message); } }); };
     load();
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 30_000);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 120_000);
     window.addEventListener("focus", load);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
   }, []);
@@ -512,7 +528,7 @@ export function ProductDetailsPage({ slug }: { slug: string }) {
       void fetchCatalogProducts({ signal: controller.signal }).then((items) => { if (active) setRelatedProducts(items.filter((item) => item.slug !== slug).slice(0, 4)); }).catch(() => { if (active) setRelatedProducts([]); });
     };
     load();
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 30_000);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 120_000);
     window.addEventListener("focus", load);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
   }, [slug, retryCount]);

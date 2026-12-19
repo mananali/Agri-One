@@ -1,16 +1,16 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AccountStatus } from '@prisma/client';
 import { Roles } from '../../common/auth.decorator';
 import type { AuthenticatedRequest } from '../../common/auth.types';
 import { AdminPermissionsDto, AdminUserStatusDto } from './admin.dto';
-import { AdminActivityQueryDto, BusinessExpenseDto, CashAccountTransferDto, CashBankAccountStatusDto, CreateCashAccountDto, CreatePurchaseOrderDto, CreateStaffDto, ReceivePurchaseOrderDto, RetailerCollectionDto, RetailerRefundDto, StockAdjustmentDto, SupplierPaymentDto } from './erp.dto';
+import { AdminActivityQueryDto, BusinessExpenseDto, CashAccountTransferDto, CashBankAccountStatusDto, CreateCashAccountDto, CreatePurchaseOrderDto, CreateStaffDto, ReceivePurchaseOrderDto, RetailerCollectionDto, RetailerRefundDto, StockAdjustmentDto, SupplierPaymentDto, UpdateStaffCredentialsDto } from './erp.dto';
 import { ErpService } from './erp.service';
 
 @ApiTags('admin ERP')
 @ApiBearerAuth()
-@Roles('ADMIN')
+@Roles('ADMIN', 'WAREHOUSE', 'DELIVERY', 'FINANCE', 'SUPPORT')
 @Controller('admin')
 export class ErpController {
   constructor(private readonly erp: ErpService) {}
@@ -33,6 +33,8 @@ export class ErpController {
 
   @Get('staff') staff() { return this.erp.staff(); }
   @Post('staff') createStaff(@Req() req: AuthenticatedRequest, @Body() dto: CreateStaffDto) { return this.erp.createStaff(req.user.sub, dto); }
+  @Delete('staff/:id') deleteStaff(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.erp.deleteStaff(req.user.sub, id); }
+  @Patch('staff/:id/credentials') updateStaffCredentials(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: UpdateStaffCredentialsDto) { return this.erp.updateStaffCredentials(req.user.sub, id, dto); }
   @Patch('staff/:id/status') updateStaffStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminUserStatusDto) { return this.erp.setStaffStatus(req.user.sub, id, dto.status as AccountStatus); }
   @Patch('staff/:id/permissions') updateStaffPermissions(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminPermissionsDto) { return this.erp.setStaffPermissions(req.user.sub, id, dto.permissions); }
   @Get('activity') activity(@Query() query: AdminActivityQueryDto) { return this.erp.activity(query); }

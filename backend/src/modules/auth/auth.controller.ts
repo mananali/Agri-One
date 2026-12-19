@@ -6,7 +6,7 @@ import { Public, Roles } from '../../common/auth.decorator';
 import type { AuthenticatedRequest } from '../../common/auth.types';
 import { AuthService } from './auth.service';
 import { AuthRateLimitService } from './auth-rate-limit.service';
-import { LoginDto, PrincipalCertificateApplicationDto, RegisterDto, RetailerBusinessProfileDto, TestRetailerLoginDto, UpdateProfileDto, UploadComplianceDocumentDto } from './auth.dto';
+import { LoginDto, PrincipalCertificateApplicationDto, RegisterDto, RetailerBusinessProfileDto, SendPhoneOtpDto, TestRetailerLoginDto, UpdateProfileDto, UploadComplianceDocumentDto, VerifyPhoneOtpDto } from './auth.dto';
 import { UpdateShopDetailsDto } from './shop-details.dto';
 
 @ApiTags('auth')
@@ -30,6 +30,30 @@ export class AuthController {
   async testRetailerLogin(@Req() request: Request, @Body() dto: TestRetailerLoginDto) {
     await this.authRateLimit.checkTestLogin(request.ip ?? request.socket.remoteAddress ?? 'unknown', dto.phoneNumber);
     return this.auth.testRetailerLogin(dto.phoneNumber);
+  }
+
+  @Post('phone-otp/send') @Public()
+  @ApiOperation({ summary: 'Send a phone verification code using the configured SMS provider' })
+  async sendPhoneOtp(@Req() request: Request, @Body() dto: SendPhoneOtpDto) {
+    this.auth.ensurePhoneVerificationConfigured();
+    await this.authRateLimit.checkPhoneOtp(request.ip ?? request.socket.remoteAddress ?? 'unknown', dto.phoneNumber, 'SEND');
+    return this.auth.sendPhoneOtp(dto.phoneNumber);
+  }
+
+  @Post('phone-otp/resend') @Public()
+  @ApiOperation({ summary: 'Resend the current phone verification code' })
+  async resendPhoneOtp(@Req() request: Request, @Body() dto: SendPhoneOtpDto) {
+    this.auth.ensurePhoneVerificationConfigured();
+    await this.authRateLimit.checkPhoneOtp(request.ip ?? request.socket.remoteAddress ?? 'unknown', dto.phoneNumber, 'RESEND');
+    return this.auth.resendPhoneOtp(dto.phoneNumber);
+  }
+
+  @Post('phone-otp/verify') @Public()
+  @ApiOperation({ summary: 'Verify a phone verification code' })
+  async verifyPhoneOtp(@Req() request: Request, @Body() dto: VerifyPhoneOtpDto) {
+    this.auth.ensurePhoneVerificationConfigured();
+    await this.authRateLimit.checkPhoneOtp(request.ip ?? request.socket.remoteAddress ?? 'unknown', dto.phoneNumber, 'VERIFY');
+    return this.auth.verifyPhoneOtp(dto.phoneNumber, dto.code);
   }
 
   @Get('me') @ApiBearerAuth()
