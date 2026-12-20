@@ -15,17 +15,12 @@ export class OrdersService {
 
   async listAddresses(user: AuthUser) {
     const organizationId = this.retailerOrganization(user);
-    return this.prisma.deliveryAddress.findMany({ where: { organizationId }, orderBy: [{ isDefault: 'desc' }, { updatedAt: 'desc' }] });
+    return this.prisma.deliveryAddress.findMany({ where: { organizationId }, orderBy: { updatedAt: 'desc' }, select: { id: true, shopName: true, phone: true, area: true, district: true, pinCode: true, createdAt: true, updatedAt: true } });
   }
 
   async createAddress(user: AuthUser, dto: DeliveryAddressDto) {
     const organizationId = this.retailerOrganization(user);
-    return this.prisma.$transaction(async (tx) => {
-      const count = await tx.deliveryAddress.count({ where: { organizationId } });
-      const isDefault = dto.isDefault ?? count === 0;
-      if (isDefault) await tx.deliveryAddress.updateMany({ where: { organizationId }, data: { isDefault: false } });
-      return tx.deliveryAddress.create({ data: { ...dto, organizationId, isDefault, label: dto.label?.trim() || 'Delivery address', recipientName: dto.recipientName.trim(), address: dto.address.trim(), area: dto.area.trim(), district: dto.district.trim() } });
-    });
+    return this.prisma.deliveryAddress.create({ data: { organizationId, shopName: dto.shopName.trim(), phone: dto.phone, area: dto.area.trim(), district: dto.district.trim(), pinCode: dto.pinCode }, select: { id: true, shopName: true, phone: true, area: true, district: true, pinCode: true, createdAt: true, updatedAt: true } });
   }
 
   async getCart(user: AuthUser) {
@@ -101,32 +96,20 @@ export class OrdersService {
     const organizationId = this.retailerOrganization(user);
     const current = await this.prisma.deliveryAddress.findFirst({ where: { id, organizationId } });
     if (!current) throw new NotFoundException('Delivery address not found');
-    return this.prisma.$transaction(async (tx) => {
-      if (dto.isDefault) await tx.deliveryAddress.updateMany({ where: { organizationId, id: { not: id } }, data: { isDefault: false } });
-      return tx.deliveryAddress.update({ where: { id }, data: {
-        ...(dto.label !== undefined ? { label: dto.label.trim() || 'Delivery address' } : {}),
-        ...(dto.recipientName !== undefined ? { recipientName: dto.recipientName.trim() } : {}),
+    return this.prisma.deliveryAddress.update({ where: { id }, data: {
+        ...(dto.shopName !== undefined ? { shopName: dto.shopName.trim() } : {}),
         ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
-        ...(dto.address !== undefined ? { address: dto.address.trim() } : {}),
         ...(dto.area !== undefined ? { area: dto.area.trim() } : {}),
         ...(dto.district !== undefined ? { district: dto.district.trim() } : {}),
         ...(dto.pinCode !== undefined ? { pinCode: dto.pinCode } : {}),
-        ...(dto.isDefault !== undefined ? { isDefault: dto.isDefault } : {}),
-      } });
-    });
+      }, select: { id: true, shopName: true, phone: true, area: true, district: true, pinCode: true, createdAt: true, updatedAt: true } });
   }
 
   async deleteAddress(user: AuthUser, id: string) {
     const organizationId = this.retailerOrganization(user);
-    const current = await this.prisma.deliveryAddress.findFirst({ where: { id, organizationId } });
+    const current = await this.prisma.deliveryAddress.findFirst({ where: { id, organizationId }, select: { id: true } });
     if (!current) throw new NotFoundException('Delivery address not found');
-    await this.prisma.$transaction(async (tx) => {
-      await tx.deliveryAddress.delete({ where: { id } });
-      if (current.isDefault) {
-        const next = await tx.deliveryAddress.findFirst({ where: { organizationId }, orderBy: { updatedAt: 'desc' } });
-        if (next) await tx.deliveryAddress.update({ where: { id: next.id }, data: { isDefault: true } });
-      }
-    });
+    await this.prisma.deliveryAddress.delete({ where: { id } });
     return { id, deleted: true };
   }
 
@@ -196,7 +179,7 @@ export class OrdersService {
         const sellerSetting = await tx.platformSetting.findUnique({ where: { key: 'invoice.seller' }, select: { value: true } });
         const sellerSettings = sellerSetting?.value && typeof sellerSetting.value === 'object' && !Array.isArray(sellerSetting.value) ? sellerSetting.value as Record<string, unknown> : {};
         const sellerState = typeof sellerSettings.state === 'string' ? sellerSettings.state.trim() : '';
-        const placeOfSupply = dto.deliveryState?.trim() || retailer.shopState?.trim() || '';
+        const placeOfSupply = retailer.shopState?.trim() || '';
         const taxType = !sellerState || !placeOfSupply ? 'UNDETERMINED' : sellerState.toLowerCase() === placeOfSupply.toLowerCase() ? 'INTRA_STATE' : 'INTER_STATE';
 
         const groups = new Map<string, { sellerOrganizationId: string; source: FulfillmentSource; lines: GroupedLine[]; subtotal: Prisma.Decimal; taxTotal: Prisma.Decimal }>();
@@ -243,30 +226,28 @@ export class OrdersService {
         }
 
         const addressFields = {
-          recipientName: dto.deliveryName.trim(),
+          shopName: dto.deliveryName.trim(),
           phone: dto.deliveryPhone,
-          address: dto.deliveryAddress.trim(),
           area: dto.deliveryArea.trim(),
           district: dto.deliveryDistrict.trim(),
           pinCode: dto.deliveryPinCode,
         };
         const savedAddress = await tx.deliveryAddress.findFirst({
-          where: { organizationId: retailer.id, phone: addressFields.phone, address: addressFields.address, area: addressFields.area, district: addressFields.district, pinCode: addressFields.pinCode },
-          orderBy: [{ isDefault: 'desc' }, { updatedAt: 'desc' }],
+          where: { organizationId: retailer.id, shopName: addressFields.shopName, phone: addressFields.phone, area: addressFields.area, district: addressFields.district, pinCode: addressFields.pinCode },
+          orderBy: { updatedAt: 'desc' },
           select: { id: true },
         });
-        await tx.deliveryAddress.updateMany({ where: { organizationId: retailer.id, isDefault: true }, data: { isDefault: false } });
         if (savedAddress) {
-          await tx.deliveryAddress.update({ where: { id: savedAddress.id }, data: { ...addressFields, isDefault: true } });
+          await tx.deliveryAddress.update({ where: { id: savedAddress.id }, data: addressFields });
         } else {
-          await tx.deliveryAddress.create({ data: { ...addressFields, organizationId: retailer.id, isDefault: true } });
+          await tx.deliveryAddress.create({ data: { ...addressFields, organizationId: retailer.id } });
         }
 
         const order = await tx.customerOrder.create({ data: {
           orderNumber: `AG-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 8).toUpperCase()}`,
           confirmationCode,
           idempotencyKey, paymentMethod: 'COD', retailerId: retailer.id, deliveryName: dto.deliveryName.trim(), deliveryPhone: dto.deliveryPhone,
-          deliveryAddress: dto.deliveryAddress.trim(), deliveryArea: dto.deliveryArea.trim(), deliveryDistrict: dto.deliveryDistrict.trim(), deliveryPinCode: dto.deliveryPinCode,
+          deliveryAddress: null, deliveryArea: dto.deliveryArea.trim(), deliveryDistrict: dto.deliveryDistrict.trim(), deliveryPinCode: dto.deliveryPinCode,
           deliveryState: placeOfSupply || null,
           subtotal: grossSubtotal, taxTotal, discountTotal, rewardPoints: coinsPer100 > 0 ? Math.floor(Number(subtotal.add(taxTotal)) / 100) * coinsPer100 : 0, total: subtotal.add(taxTotal),
         } });

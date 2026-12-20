@@ -288,18 +288,15 @@ model DeliveryAddress {
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  label          String       @default("Delivery address")
-  recipientName  String
+  shopName       String       @default("")
   phone          String
-  address        String
   area           String
   district       String
   pinCode        String
-  isDefault      Boolean      @default(false)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  @@index([organizationId, isDefault])
+  @@index([organizationId, updatedAt])
 }
 
 model Wallet {
@@ -484,7 +481,7 @@ model CustomerOrder {
   paymentMethod    String?
   deliveryName     String
   deliveryPhone    String
-  deliveryAddress  String
+  deliveryAddress  String?
   deliveryArea     String
   deliveryDistrict String
   deliveryPinCode  String

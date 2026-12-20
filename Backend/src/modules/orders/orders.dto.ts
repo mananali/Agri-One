@@ -12,13 +12,11 @@ export class CheckoutDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => CheckoutLineDto)
   items!: CheckoutLineDto[];
 
-  @IsString() @MaxLength(120) deliveryName!: string;
+  @IsString() @Length(2, 120) deliveryName!: string;
   @IsPhoneNumber('IN') deliveryPhone!: string;
-  @IsString() @Length(8, 300) deliveryAddress!: string;
-  @IsString() @MaxLength(100) deliveryArea!: string;
-  @IsString() @MaxLength(100) deliveryDistrict!: string;
+  @IsString() @Length(2, 100) deliveryArea!: string;
+  @IsString() @Length(2, 100) deliveryDistrict!: string;
   @IsString() @Length(6, 6) deliveryPinCode!: string;
-  @IsOptional() @IsString() @MaxLength(100) deliveryState?: string;
 }
 
 export class RetailerCartItemDto {

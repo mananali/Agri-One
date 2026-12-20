@@ -21,7 +21,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
 
     if (status >= 500) {
       const errorType = exception instanceof Error ? exception.constructor.name.slice(0, 120) : 'UnknownError';
-      this.logger.error(`Unhandled API error ${requestId} ${request.method} ${path}`);
+      const detail = exception instanceof Error ? `${exception.name}: ${exception.message}` : String(exception);
+      this.logger.error(`Unhandled API error ${requestId} ${request.method} ${path}: ${detail}`);
       void this.prisma.errorLog.create({ data: { requestId, method: request.method.slice(0, 10), path, statusCode: status, errorType, actorId: request.user?.sub ?? null } }).catch(() => {
         this.logger.warn(`Could not persist API error ${requestId}`);
       });

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, Res, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, InternalServerErrorException, Param, Patch, Post, Put, Query, Req, Res, ServiceUnavailableException, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -13,6 +13,38 @@ import { AdminService } from './admin.service';
 import { UpdateShopDetailsDto } from '../auth/shop-details.dto';
 
 const publicUploadsRoot = resolve(process.env.UPLOADS_DIR || join(process.cwd(), 'uploads'));
+const productImageBucket = 'product-images';
+
+function productImageStorageConfig() {
+  const supabaseUrl = process.env.SUPABASE_URL?.trim().replace(/\/+$/, '');
+  const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
+  if (!supabaseUrl || !secretKey) throw new InternalServerErrorException('Supabase product image storage is not configured');
+  return { supabaseUrl, secretKey };
+}
+
+function encodedStoragePath(path: string) {
+  return path.split('/').map(encodeURIComponent).join('/');
+}
+
+async function uploadProductImageToStorage(file: { mimetype: string; buffer: Buffer }, extension: string) {
+  const { supabaseUrl, secretKey } = productImageStorageConfig();
+  const objectPath = `products/${randomUUID()}${extension}`;
+  const response = await fetch(`${supabaseUrl}/storage/v1/object/${productImageBucket}/${encodedStoragePath(objectPath)}`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${secretKey}`,
+      apikey: secretKey,
+      'content-type': file.mimetype,
+      'cache-control': 'max-age=3600',
+      'x-upsert': 'false',
+    },
+    body: new Uint8Array(file.buffer),
+  }).catch(() => {
+    throw new ServiceUnavailableException('Could not connect to Supabase Storage');
+  });
+  if (!response.ok) throw new ServiceUnavailableException(`Supabase Storage rejected the product image upload (${response.status})`);
+  return `${supabaseUrl}/storage/v1/object/public/${productImageBucket}/${encodedStoragePath(objectPath)}`;
+}
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -45,31 +77,18 @@ export class AdminController {
     if (!file) throw new BadRequestException('Choose a JPG, PNG, WebP, or AVIF image under 5 MB');
     const extension = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif' } as Record<string, string>)[file.mimetype];
     if (!extension) throw new BadRequestException('Unsupported image type');
-    const directory = join(publicUploadsRoot, 'products');
-    await mkdir(directory, { recursive: true });
-    const filename = `${randomUUID()}${extension}`;
-    await writeFile(join(directory, filename), file.buffer, { flag: 'wx' });
-    return { imageUrl: `/uploads/products/${filename}` };
+    return { imageUrl: await uploadProductImageToStorage(file, extension) };
   }
   @Post('products/images') @UseInterceptors(FilesInterceptor('images', 8, { limits: { files: 8, fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype)) }))
   async uploadProductImages(@UploadedFiles() files?: Array<{ originalname: string; mimetype: string; buffer: Buffer }>) {
     if (!files?.length) throw new BadRequestException('Choose up to 8 JPG, PNG, WebP, or AVIF images under 5 MB each');
-    const directory = join(publicUploadsRoot, 'products');
-    await mkdir(directory, { recursive: true });
-    const uploaded: string[] = [];
-    try {
-      for (const file of files) {
-        const extension = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif' } as Record<string, string>)[file.mimetype];
-        if (!extension) throw new BadRequestException('Unsupported image type');
-        const filename = `${randomUUID()}${extension}`;
-        await writeFile(join(directory, filename), file.buffer, { flag: 'wx' });
-        uploaded.push(`/uploads/products/${filename}`);
-      }
-      return { imageUrls: uploaded };
-    } catch (error) {
-      await Promise.all(uploaded.map((url) => unlink(join(directory, basename(url))).catch(() => undefined)));
-      throw error;
+    const imageUrls: string[] = [];
+    for (const file of files) {
+      const extension = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif' } as Record<string, string>)[file.mimetype];
+      if (!extension) throw new BadRequestException('Unsupported image type');
+      imageUrls.push(await uploadProductImageToStorage(file, extension));
     }
+    return { imageUrls };
   }
   @Get('users') users(@Query() query: AdminListQueryDto) { return this.admin.users(query); }
   @Get('users/:id') userAccountDetail(@Param('id') id: string) { return this.admin.userAccountDetail(id); }

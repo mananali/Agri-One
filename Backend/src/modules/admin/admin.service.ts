@@ -405,7 +405,7 @@ export class AdminService {
             verificationStatus: true, verificationReason: true, email: true, phone: true,
             gstin: true, businessLicenseNumber: true, shopPinCode: true, shopCity: true, shopDistrict: true,
             shopState: true, shopNumber: true, shopArea: true, shopLandmark: true,
-            deliveryAddresses: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }] },
+            deliveryAddresses: { orderBy: { updatedAt: 'desc' }, select: { id: true, shopName: true, phone: true, area: true, district: true, pinCode: true, createdAt: true, updatedAt: true } },
             kycDocuments: { orderBy: { createdAt: 'desc' }, select: {
               id: true, documentType: true, originalName: true, mimeType: true,
               reviewStatus: true, reviewReason: true, createdAt: true,
