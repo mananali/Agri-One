@@ -2,7 +2,7 @@ import { Tabs, router } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import type { BottomTabBarProps } from "expo-router/build/layouts/Tabs";
 import { useEffect } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AgriText as Text } from "../../components/AgriText";
 import { colors } from "../../src/theme";
@@ -28,7 +28,8 @@ function AgriTabBar({ state, descriptors, navigateToTab }: BottomTabBarProps) {
     return route ? [route] : [];
   });
 
-  return <View style={[styles.safeArea, { paddingBottom: Math.max(insets.bottom, 5) }]}>
+  const minimumBottomSpace = Platform.OS === "android" ? 20 : 8;
+  return <View style={[styles.safeArea, { paddingBottom: Math.max(insets.bottom, minimumBottomSpace) }]}>
     <View style={styles.bar}>
       {routes.map((route, index) => {
         const focused = state.routes[state.index]?.key === route.key;

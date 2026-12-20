@@ -2,7 +2,8 @@ import { AgriText as Text } from "../../components/AgriText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SymbolView } from "expo-symbols";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, EmptyState } from "../../components/Controls";
 import { bestOffer, productImageSource } from "../../components/ProductCard";
 import { apiRequest, imageSource, money, type Product } from "../../src/api";
@@ -45,7 +46,8 @@ function packOptionsFor(product: Product): PackOption[] {
 
 export default function ProductScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { products, loadingCatalog, addToCart, cart, recordRecentlyViewed } = useAppStore();
+  const { products, loadingCatalog, addToCart, cart, savedProductIds, toggleSavedProduct, recordRecentlyViewed } = useAppStore();
+  const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const [galleryWidth, setGalleryWidth] = useState(screenWidth);
   const [product, setProduct] = useState<Product | null>(products.find(item => item.slug === slug) ?? null);
@@ -110,15 +112,20 @@ export default function ProductScreen() {
   const piecesPerBox = Number(offer?.piecesPerCase ?? 0);
   const maxQuantity = offer?.availableStock ?? 0;
   const existingQuantity = cart.find(line => line.offerId === offer?.id)?.quantity ?? 0;
+  const isSaved = savedProductIds.includes(product.id);
   const orderQuantity = Math.min(quantity, Math.max(0, maxQuantity - existingQuantity));
   const total = unitPrice * orderQuantity;
+  const goToCart = inlineAdded || (orderQuantity < 1 && existingQuantity > 0);
+  const cartButtonLabel = goToCart ? "GO TO CART" : orderQuantity < 1 ? "STOCK IN CART" : "ADD TO CART";
+  const showCartArrow = goToCart || orderQuantity >= 1;
 
-  return <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+  return <SafeAreaView style={styles.safe} edges={["top"]}>
     <View style={styles.header}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")} style={styles.headerIcon}><Text style={styles.backGlyph}>‹</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")} style={styles.headerIcon}><SymbolView name={{ ios: "chevron.left", android: "arrow_back", web: "arrow_back" }} size={21} tintColor="#171717" /></Pressable>
       <Text style={styles.headerTitle}>Product Details</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Search products" onPress={() => router.push("/(tabs)/explore")} style={styles.headerIcon}><Text style={styles.searchGlyph}>⌕</Text></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Share product" onPress={() => void Share.share({ message: `${product.name} — ${money(unitPrice)}` })} style={styles.headerIcon}><Text style={styles.headerGlyph}>↗</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={isSaved ? "Remove product from favorites" : "Add product to favorites"} accessibilityState={{ selected: isSaved }} onPress={() => toggleSavedProduct(product.id)} style={styles.headerIcon}><SymbolView name={{ ios: isSaved ? "heart.fill" : "heart", android: isSaved ? "favorite" : "favorite_border", web: isSaved ? "favorite" : "favorite_border" }} size={21} tintColor={isSaved ? colors.green : "#171717"} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Share product" onPress={() => void Share.share({ message: `${product.name} — ${money(unitPrice)}` })} style={styles.headerIcon}><SymbolView name={{ ios: "square.and.arrow.up", android: "share", web: "share" }} size={21} tintColor="#171717" /></Pressable>
     </View>
 
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -142,9 +149,9 @@ export default function ProductScreen() {
 
     </ScrollView>
 
-    <View style={styles.bottomBar}>
+    <View style={[styles.bottomBar, { paddingBottom: Math.max(14, insets.bottom + 12) }]}>
       <View style={styles.cartSummary}><Text style={styles.cartCount}>{existingQuantity ? `${existingQuantity} in cart` : "Order total"}</Text><Text style={styles.cartTotal}>{money(inlineAdded ? unitPrice * existingQuantity : total)}</Text></View>
-      <Pressable disabled={!available || !offer || (orderQuantity < 1 && existingQuantity < 1)} onPress={() => { if (inlineAdded || (orderQuantity < 1 && existingQuantity > 0)) router.push("/(tabs)/cart"); else if (offer && orderQuantity > 0) { addToCart(product, offer, orderQuantity); router.push("/(tabs)/cart"); } }} style={({ pressed }) => [styles.cartButton, (!available || !offer || (orderQuantity < 1 && existingQuantity < 1)) && styles.cartButtonDisabled, pressed && styles.pressed]}><Text style={styles.cartButtonText}>{inlineAdded || (orderQuantity < 1 && existingQuantity > 0) ? "GO TO CART  →" : orderQuantity < 1 ? "STOCK IN CART" : "ADD TO CART  →"}</Text></Pressable>
+      <Pressable disabled={!available || !offer || (orderQuantity < 1 && existingQuantity < 1)} onPress={() => { if (goToCart) router.push("/(tabs)/cart"); else if (offer && orderQuantity > 0) { addToCart(product, offer, orderQuantity); router.push("/(tabs)/cart"); } }} style={({ pressed }) => [styles.cartButton, (!available || !offer || (orderQuantity < 1 && existingQuantity < 1)) && styles.cartButtonDisabled, pressed && styles.pressed]}><View style={styles.cartButtonContent}><Text style={styles.cartButtonText}>{cartButtonLabel}</Text>{showCartArrow && <SymbolView name={{ ios: "arrow.right", android: "arrow_forward", web: "arrow_forward" }} size={24} tintColor="#FFFFFF" />}</View></Pressable>
     </View>
   </SafeAreaView>;
 }
@@ -153,7 +160,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#FFFFFF" },
   header: { minHeight: 58, paddingHorizontal: 17, flexDirection: "row", alignItems: "center", gap: 13, borderBottomWidth: 1, borderColor: "#EEEEEE", backgroundColor: "#FFFFFF" },
   headerIcon: { width: 39, height: 39, borderRadius: 24, borderWidth: 1, borderColor: "#DCEBDD", alignItems: "center", justifyContent: "center" },
-  backGlyph: { color: "#171717", fontSize: 32, lineHeight: 34, marginTop: -3 }, headerGlyph: { color: "#171717", fontSize: 22, fontWeight: "700" }, searchGlyph: { color: "#171717", fontSize: 27, lineHeight: 29 },
+  headerGlyph: { color: "#171717", fontSize: 22, fontWeight: "700" }, searchGlyph: { color: "#171717", fontSize: 27, lineHeight: 29 },
   headerTitle: { flex: 1, color: "#151515", fontSize: 19, fontWeight: "900", letterSpacing: -0.45 },
   content: { paddingHorizontal: 17, paddingBottom: 10 },
   imageStage: { height: 250, marginHorizontal: -17, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
@@ -167,5 +174,5 @@ const styles = StyleSheet.create({
   priceCards: { marginTop: 8, flexDirection: "row", gap: 7 }, tierCard: { flex: 1, minHeight: 72, padding: 6, borderWidth: 1.5, borderRadius: 11 }, retailTier: { borderColor: "#B8D4C0", backgroundColor: "#E5F0E8" }, distributorTier: { borderColor: "#E1CD8D", backgroundColor: "#F8F0D8" }, tierEyebrow: { color: "#626862", fontSize: 8, lineHeight: 10, fontWeight: "900", letterSpacing: 0.25 }, priceLine: { minHeight: 22, marginTop: 2, flexDirection: "row", alignItems: "baseline", gap: 3 }, tierPrice: { color: "#171717", fontSize: 18, fontWeight: "900" }, mrpStrike: { color: "#919891", fontSize: 8, textDecorationLine: "line-through" }, tierFoot: { marginTop: 1, color: colors.green, fontSize: 8, fontWeight: "800" }, distributorHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 2 }, lock: { paddingHorizontal: 4, paddingVertical: 2, borderRadius: 5, color: "#927824", backgroundColor: "#F8EFCB", fontSize: 7, fontWeight: "900" }, distributorAction: { flex: 1, marginTop: 5, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4 }, bulkText: { flexShrink: 1, color: "#8D7425", fontSize: 10, fontWeight: "800" }, callNow: { minHeight: 25, paddingHorizontal: 7, alignItems: "center", justifyContent: "center", borderRadius: 7, backgroundColor: colors.green }, callNowText: { color: "#FFFFFF", fontSize: 8, fontWeight: "900" },
   packagingRow: { minHeight: 68, marginTop: 12, paddingVertical: 7, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#DCEBDD" }, packagingCopy: { flex: 1, minWidth: 80 }, packagingValue: { marginTop: 4, color: colors.green, fontSize: 13, fontWeight: "900" }, packagingActions: { flexDirection: "row", alignItems: "center", gap: 7 }, stepper: { minWidth: 105, height: 38, paddingHorizontal: 4, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 12, backgroundColor: colors.green }, stepButton: { width: 30, height: 32, alignItems: "center", justifyContent: "center" }, stepGlyph: { color: "#FFFFFF", fontSize: 21, lineHeight: 23, fontWeight: "700" }, quantity: { minWidth: 23, color: "#FFFFFF", textAlign: "center", fontSize: 16, fontWeight: "900" }, inlineAdd: { minWidth: 62, height: 38, paddingHorizontal: 10, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: colors.green }, inlineAddText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
   rateTable: { marginTop: 11, overflow: "hidden", borderWidth: 1, borderColor: colors.line, borderRadius: 13, backgroundColor: "#FFFFFF" }, rateRow: { minHeight: 43, paddingHorizontal: 11, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, borderBottomWidth: 1, borderColor: "#DCEBDD" }, rateHeader: { minHeight: 36, backgroundColor: colors.surface }, rateHeaderText: { flex: 1, color: "#666B68", fontSize: 9, fontWeight: "900" }, statusColumn: { textAlign: "right" }, rateLabel: { flex: 1, color: "#363B38", fontSize: 12, fontWeight: "700" }, rateValue: { flex: 1, color: "#161816", textAlign: "center", fontSize: 13, fontWeight: "900" }, rateStatus: { minWidth: 65, marginLeft: 4, paddingVertical: 5, borderRadius: 6, textAlign: "center", fontSize: 9, fontWeight: "900" }, rateStatusAvailable: { color: colors.green, backgroundColor: "#EAF8F0" }, rateStatusLocked: { color: "#917A33", backgroundColor: "#FFF8E7" }, lastRateRow: { borderBottomWidth: 0 }, distributorText: { color: "#957C32" },
-  bottomBar: { minHeight: 76, paddingHorizontal: 17, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 13, borderTopWidth: 1, borderColor: colors.line, backgroundColor: "#FFFFFF" }, cartSummary: { minWidth: 95 }, cartCount: { color: "#727975", fontSize: 10, fontWeight: "700" }, cartTotal: { marginTop: 2, color: "#191919", fontSize: 22, fontWeight: "900" }, cartButton: { flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: colors.green }, cartButtonDisabled: { backgroundColor: "#98B6A7" }, cartButtonText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900", letterSpacing: 0.3 }, pressed: { opacity: 0.82 }, spinner: { marginTop: 50 },
+  bottomBar: { minHeight: 76, paddingHorizontal: 17, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 13, borderTopWidth: 1, borderColor: colors.line, backgroundColor: "#FFFFFF" }, cartSummary: { minWidth: 95 }, cartCount: { color: "#727975", fontSize: 10, fontWeight: "700" }, cartTotal: { marginTop: 2, color: "#191919", fontSize: 22, fontWeight: "900" }, cartButton: { flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: colors.green }, cartButtonContent: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }, cartButtonDisabled: { backgroundColor: "#98B6A7" }, cartButtonText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900", letterSpacing: 0.3 }, pressed: { opacity: 0.82 }, spinner: { marginTop: 50 },
 });

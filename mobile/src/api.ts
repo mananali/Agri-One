@@ -97,7 +97,7 @@ export type CatalogBrand = { id: string; name: string; slug: string; description
 export type CatalogCategory = { id: string; name: string; slug: string; description?: string | null };
 export type OrganizationRecord = { id: string; name: string; email?: string | null; type: string; verificationStatus: string };
 export type ComplianceDocument = { id: string; documentType: string; originalName: string; reviewStatus: string; reviewReason: string | null; createdAt: string };
-export type DeliveryAddress = { id: string; label: string; recipientName: string; phone: string; address: string; area: string; district: string; pinCode: string; isDefault: boolean; createdAt: string; updatedAt: string };
+export type DeliveryAddress = { id: string; shopName: string; phone: string; area: string; district: string; pinCode: string; createdAt: string; updatedAt: string };
 export type RetailerShopDetails = { shopName: string; pinCode: string; city: string; district: string; state: string; shopNumber: string; area: string; landmark: string; verificationStatus: string; isLocked: boolean };
 export type Wallet = { id: string; balance: number | string; coinBalance: number; transactions: Array<{ id: string; type: "CREDIT" | "DEBIT"; amount: number | string; coinDelta: number; description: string; createdAt: string }> };
 export type CertificateApplication = { id: string; certificate: string; purpose: string | null; status: string; reviewReason: string | null; createdAt: string; updatedAt: string };
@@ -114,7 +114,7 @@ export type Order = {
   createdAt: string;
   deliveryName?: string;
   deliveryPhone?: string;
-  deliveryAddress?: string;
+  deliveryAddress?: string | null;
   deliveryArea?: string;
   deliveryDistrict?: string;
   deliveryPinCode?: string;

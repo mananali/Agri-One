@@ -1,17 +1,17 @@
 import { AgriText as Text, AgriTextInput as TextInput } from "./AgriText";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View, type TextInputProps, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import { colors } from "../src/theme";
 import { AgriMark } from "./AgriMark";
 
-export function Button({ title, onPress, disabled, loading, variant = "primary", style }: { title: string; onPress: () => void; disabled?: boolean; loading?: boolean; variant?: "primary" | "outline" | "plain"; style?: ViewStyle }) {
+export function Button({ title, onPress, disabled, loading, variant = "primary", style, textStyle, rightIcon }: { title: string; onPress: () => void; disabled?: boolean; loading?: boolean; variant?: "primary" | "outline" | "plain"; style?: ViewStyle; textStyle?: StyleProp<TextStyle>; rightIcon?: ReactNode }) {
   return <Pressable onPress={onPress} disabled={disabled || loading} style={({ pressed }) => [styles.button, variant === "outline" && styles.outline, variant === "plain" && styles.plain, (disabled || loading) && styles.disabled, pressed && !disabled && styles.pressed, style]}>
-    {loading ? <ActivityIndicator color={variant === "primary" ? colors.white : colors.green}/> : <Text style={[styles.buttonText, variant === "outline" && styles.outlineText, variant === "plain" && styles.plainText]}>{title}</Text>}
+    {loading ? <ActivityIndicator color={variant === "primary" ? colors.white : colors.green}/> : rightIcon ? <View style={styles.buttonContent}><Text style={[styles.buttonText, variant === "outline" && styles.outlineText, variant === "plain" && styles.plainText, textStyle]}>{title}</Text>{rightIcon}</View> : <Text style={[styles.buttonText, variant === "outline" && styles.outlineText, variant === "plain" && styles.plainText, textStyle]}>{title}</Text>}
   </Pressable>;
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
-  return <View style={styles.field}><Text style={styles.label}>{label}</Text><TextInput placeholderTextColor="#9AA69D" style={styles.input} {...props}/></View>;
+export function Field({ label, labelStyle, inputStyle, style, ...props }: TextInputProps & { label: string; labelStyle?: StyleProp<TextStyle>; inputStyle?: StyleProp<TextStyle> }) {
+  return <View style={styles.field}><Text style={[styles.label, labelStyle]}>{label}</Text><TextInput placeholderTextColor="#9AA69D" style={[styles.input, inputStyle, style]} {...props}/></View>;
 }
 
 export function Panel({ children, style }: { children: ReactNode; style?: ViewStyle }) {
@@ -24,6 +24,7 @@ export function EmptyState({ title, detail, action }: { title: string; detail: s
 
 const styles = StyleSheet.create({
   button: { minHeight: 48, borderRadius: 12, paddingHorizontal: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.green },
+  buttonContent: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   buttonText: { color: colors.white, fontWeight: "800", fontSize: 14 },
   outline: { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white }, outlineText: { color: colors.green },
   plain: { backgroundColor: "transparent", paddingHorizontal: 8 }, plainText: { color: colors.green },

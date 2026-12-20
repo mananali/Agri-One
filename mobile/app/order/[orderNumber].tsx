@@ -10,7 +10,7 @@ import { colors } from "../../src/theme";
 
 type OrderLine = { id: string; offerId: string; productNameSnapshot: string; skuSnapshot: string; sourceSnapshot: string; unitPriceSnapshot: number | string; quantity: number; taxAmount: number | string; lineTotal: number | string };
 type Fulfillment = { id: string; fulfillmentNumber: string; source: string; status: string; total: number | string; lines: OrderLine[]; shipment?: { status: string; trackingNumber?: string | null; events?: { status: string; note: string | null; occurredAt: string }[] } | null; seller?: { name: string } };
-type OrderDetail = { id: string; orderNumber: string; status: string; paymentMethod?: string | null; payments?: { status: string }[]; createdAt: string; updatedAt: string; subtotal: number | string; discountTotal: number | string; taxTotal: number | string; total: number | string; deliveryName: string; deliveryPhone: string; deliveryAddress: string; deliveryArea: string; deliveryDistrict: string; deliveryState?: string | null; deliveryPinCode: string; fulfillments: Fulfillment[] };
+type OrderDetail = { id: string; orderNumber: string; status: string; paymentMethod?: string | null; payments?: { status: string }[]; createdAt: string; updatedAt: string; subtotal: number | string; discountTotal: number | string; taxTotal: number | string; total: number | string; deliveryName: string; deliveryPhone: string; deliveryAddress: string | null; deliveryArea: string; deliveryDistrict: string; deliveryState?: string | null; deliveryPinCode: string; fulfillments: Fulfillment[] };
 const deliveryStages = ["Order Confirmed", "Packed", "Shipped", "Delivered"];
 function deliveryStage(group: Fulfillment) {
   const shipment = group.shipment?.status ?? "";

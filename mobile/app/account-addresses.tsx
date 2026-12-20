@@ -1,14 +1,14 @@
 import { AgriText as Text, AgriTextInput as TextInput } from "../components/AgriText";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { apiRequest, type DeliveryAddress } from "../src/api";
 import { useAppStore } from "../src/store";
 import { colors } from "../src/theme";
 
-type AddressForm = Omit<DeliveryAddress, "id" | "createdAt" | "updatedAt">;
-const blank: AddressForm = { label: "Home", recipientName: "", phone: "", address: "", area: "", district: "", pinCode: "", isDefault: false };
+type AddressForm = Pick<DeliveryAddress, "shopName" | "phone" | "area" | "district" | "pinCode">;
+const blank: AddressForm = { shopName: "", phone: "", area: "", district: "", pinCode: "" };
 
 function Input({ label, value, onChangeText, keyboardType = "default", multiline = false, maxLength }: { label: string; value: string; onChangeText: (value: string) => void; keyboardType?: "default" | "phone-pad" | "number-pad"; multiline?: boolean; maxLength?: number }) {
   return <View style={styles.inputGroup}><Text style={styles.inputLabel}>{label}</Text><TextInput value={value} onChangeText={onChangeText} keyboardType={keyboardType} multiline={multiline} maxLength={maxLength} placeholder={label} placeholderTextColor="#9BA49D" style={[styles.input, multiline && styles.multiline]} /></View>;
@@ -38,16 +38,16 @@ export default function AddressesScreen() {
     const { id, createdAt, updatedAt, ...values } = address;
     setEditingId(id); setForm(values); setShowForm(true); setError("");
   };
-  const startAdd = () => { setEditingId(null); setForm({ ...blank, isDefault: addresses.length === 0 }); setShowForm(true); setError(""); };
+  const startAdd = () => { setEditingId(null); setForm(blank); setShowForm(true); setError(""); };
   const save = async () => {
     setError("");
     const phone = form.phone.replace(/[\s()-]/g, "");
-    if (form.recipientName.trim().length < 2 || form.address.trim().length < 8 || !form.area.trim() || !form.district.trim() || !/^\d{6}$/.test(form.pinCode) || !/^\+?[1-9]\d{7,14}$/.test(phone)) {
-      setError("Enter the recipient, valid phone, full street address, area, district and 6-digit PIN code."); return;
+    if (form.shopName.trim().length < 2 || form.area.trim().length < 2 || form.district.trim().length < 2 || !/^\d{6}$/.test(form.pinCode) || !/^\+?[1-9]\d{7,14}$/.test(phone)) {
+      setError("Enter the shop name, a valid phone, village or area, district and 6-digit PIN code."); return;
     }
     setSaving(true);
     try {
-      const payload = { ...form, phone, recipientName: form.recipientName.trim(), address: form.address.trim(), area: form.area.trim(), district: form.district.trim(), pinCode: form.pinCode.trim() };
+      const payload = { ...form, shopName: form.shopName.trim(), phone, area: form.area.trim(), district: form.district.trim(), pinCode: form.pinCode.trim() };
       if (editingId) await apiRequest(`/orders/addresses/${editingId}`, token, { method: "PATCH", body: JSON.stringify(payload) });
       else await apiRequest("/orders/addresses", token, { method: "POST", body: JSON.stringify(payload) });
       setShowForm(false); setEditingId(null); await load();
@@ -58,31 +58,24 @@ export default function AddressesScreen() {
     { text: "Cancel", style: "cancel" },
     { text: "Remove", style: "destructive", onPress: async () => { try { await apiRequest(`/orders/addresses/${id}`, token, { method: "DELETE" }); await load(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Address could not be removed."); } } },
   ]);
-  const setDefault = async (address: DeliveryAddress) => {
-    try { await apiRequest(`/orders/addresses/${address.id}`, token, { method: "PATCH", body: JSON.stringify({ isDefault: true }) }); await load(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Default address could not be updated."); }
-  };
-
   if (!token) return <SafeAreaView style={styles.safe}><View style={styles.center}><Text style={styles.title}>Sign in to manage addresses</Text><Pressable style={styles.addButton} onPress={() => router.push("/login")}><Text style={styles.addText}>Sign in</Text></Pressable></View></SafeAreaView>;
   return <SafeAreaView style={styles.safe} edges={["top"]}>
     <View style={styles.header}><Pressable accessibilityRole="button" onPress={() => router.back()}><Text style={styles.back}>‹</Text></Pressable><Text style={styles.headerTitle}>Delivery Addresses</Text><Pressable accessibilityRole="button" onPress={startAdd}><Text style={styles.headerAction}>＋ Add</Text></Pressable></View>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       {showForm && <View style={styles.formCard}>
         <Text style={styles.formTitle}>{editingId ? "Edit address" : "Add delivery address"}</Text>
-        <View style={styles.twoCols}><View style={styles.col}><Input label="Label (Home / Shop)" value={form.label} onChangeText={value => set("label", value)} maxLength={40} /></View><View style={styles.col}><Input label="Recipient name" value={form.recipientName} onChangeText={value => set("recipientName", value)} maxLength={120} /></View></View>
+        <Input label="Shop name" value={form.shopName} onChangeText={value => set("shopName", value)} maxLength={120} />
         <Input label="Phone number" value={form.phone} onChangeText={value => set("phone", value)} keyboardType="phone-pad" maxLength={18} />
-        <Input label="Street address" value={form.address} onChangeText={value => set("address", value)} multiline maxLength={300} />
-        <Input label="Area / town" value={form.area} onChangeText={value => set("area", value)} maxLength={100} />
+        <Input label="Village / Area" value={form.area} onChangeText={value => set("area", value)} maxLength={100} />
         <View style={styles.twoCols}><View style={styles.col}><Input label="District" value={form.district} onChangeText={value => set("district", value)} maxLength={100} /></View><View style={styles.col}><Input label="PIN code" value={form.pinCode} onChangeText={value => set("pinCode", value.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" maxLength={6} /></View></View>
-        <View style={styles.defaultRow}><Text style={styles.defaultLabel}>Set as default address</Text><Switch value={form.isDefault} onValueChange={value => set("isDefault", value)} trackColor={{ false: "#CFD7D1", true: "#8DC5A5" }} thumbColor={form.isDefault ? colors.green : "#F5F7F5"} /></View>
         {!!error && <Text style={styles.error}>{error}</Text>}
         <View style={styles.actions}><Pressable onPress={() => { setShowForm(false); setError(""); }} style={styles.cancel}><Text style={styles.cancelText}>Cancel</Text></Pressable><Pressable disabled={saving} onPress={() => void save()} style={styles.save}><Text style={styles.saveText}>{saving ? "Saving…" : "Save address"}</Text></Pressable></View>
       </View>}
       {!!error && !showForm && <Text style={styles.error}>{error}</Text>}
       {loading && addresses.length === 0 ? <ActivityIndicator style={{ marginTop: 28 }} color={colors.green} /> : addresses.length === 0 ? <View style={styles.empty}><Text style={styles.emptyTitle}>No saved addresses</Text><Text style={styles.emptyText}>Add a delivery address to use it again at checkout.</Text><Pressable onPress={startAdd} style={styles.addButton}><Text style={styles.addText}>＋ Add address</Text></Pressable></View> : addresses.map(address => <View key={address.id} style={styles.addressCard}>
-        <View style={styles.addressTop}><View style={styles.pinIcon}><Text style={styles.pinGlyph}>⌖</Text></View><View style={styles.addressNameWrap}><Text style={styles.addressName}>{address.label}</Text>{address.isDefault && <Text style={styles.defaultBadge}>DEFAULT</Text>}</View><Pressable accessibilityRole="button" onPress={() => startEdit(address)}><Text style={styles.edit}>Edit</Text></Pressable></View>
-        <Text style={styles.recipient}>{address.recipientName}  ·  {address.phone}</Text><Text style={styles.addressText}>{address.address}, {address.area}, {address.district} {address.pinCode}</Text>
-        <View style={styles.addressActions}>{!address.isDefault && <Pressable onPress={() => void setDefault(address)}><Text style={styles.setDefault}>Set as default</Text></Pressable>}<Pressable onPress={() => remove(address.id)}><Text style={styles.remove}>Remove</Text></Pressable></View>
+        <View style={styles.addressTop}><View style={styles.pinIcon}><Text style={styles.pinGlyph}>⌖</Text></View><View style={styles.addressNameWrap}><Text style={styles.addressName}>{address.shopName}</Text></View><Pressable accessibilityRole="button" onPress={() => startEdit(address)}><Text style={styles.edit}>Edit</Text></Pressable></View>
+        <Text style={styles.recipient}>{address.phone}</Text><Text style={styles.addressText}>{address.area}, {address.district} {address.pinCode}</Text>
+        <View style={styles.addressActions}><View/><Pressable onPress={() => remove(address.id)}><Text style={styles.remove}>Remove</Text></Pressable></View>
       </View>)}
     </ScrollView>
   </SafeAreaView>;
