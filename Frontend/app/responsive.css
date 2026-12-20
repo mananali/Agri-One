@@ -1,0 +1,417 @@
+/* Mobile-first refinements for the public marketplace. */
+@media (max-width: 760px) {
+  .agri-site {
+    min-width: 320px;
+    overflow-x: clip;
+  }
+
+  .agri-container {
+    width: calc(100% - 28px);
+  }
+
+  .agri-topbar-inner {
+    gap: 12px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .agri-toplinks,
+  .agri-social-mini {
+    display: none;
+  }
+
+  .agri-header-inner {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-areas:
+      "brand account cart menu"
+      "search search search search";
+    align-items: center;
+    gap: 8px;
+    height: auto;
+    min-height: 62px;
+    padding-top: 9px;
+    padding-bottom: 10px;
+  }
+
+  .agri-header .agri-logo {
+    grid-area: brand;
+    width: auto;
+    min-width: 0;
+    height: 40px;
+    gap: 6px;
+  }
+
+  .agri-header .agri-logo-mark {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+  }
+
+  .agri-header .agri-logo strong {
+    font-size: 23px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .agri-header .agri-logo small {
+    margin-top: 3px;
+    font-size: 8px;
+    white-space: nowrap;
+  }
+
+  .agri-header .agri-menu-toggle {
+    grid-area: menu;
+    width: 40px;
+    height: 40px;
+    border: 1px solid #dbe9dd;
+    border-radius: 11px;
+    background: #f5faf5;
+  }
+
+  .agri-header .agri-reference-nav {
+    top: 100%;
+    right: 0;
+    left: 0;
+    max-height: min(70vh, 420px);
+    overflow-y: auto;
+    border: 1px solid #e2ece3;
+    border-radius: 0 0 14px 14px;
+  }
+
+  .agri-header .agri-search {
+    grid-area: search;
+    width: 100%;
+    min-width: 0;
+    height: 42px;
+    border-radius: 12px;
+  }
+
+  .agri-header .agri-search input {
+    min-width: 0;
+    font-size: 14px;
+  }
+
+  .agri-header .agri-account-wrap {
+    grid-area: account;
+    min-width: 0;
+  }
+
+  .agri-header .agri-account {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid #dbe9dd;
+    border-radius: 11px;
+    background: #fff;
+  }
+
+  .agri-header .agri-account span {
+    display: none;
+  }
+
+  .agri-header .agri-cart-link {
+    grid-area: cart;
+    min-width: 40px;
+    min-height: 40px;
+    justify-content: center;
+  }
+
+  .agri-listing-page,
+  .agri-details-page,
+  .agri-cart-page,
+  .agri-checkout-page,
+  .agri-category-page {
+    padding-top: 18px;
+    padding-bottom: 36px;
+  }
+
+  .agri-listing-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .agri-filter-panel {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .agri-listing-results {
+    min-width: 0;
+  }
+
+  .agri-listing-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 9px;
+    align-items: center;
+  }
+
+  .agri-listing-toolbar label {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .agri-listing-toolbar select {
+    min-width: 0;
+    max-width: 150px;
+  }
+
+  .agri-listing-page .agri-product-grid,
+  .agri-home-products .agri-product-grid,
+  .agri-related-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .agri-listing-page .agri-product-card,
+  .agri-home-products .agri-product-card,
+  .agri-related-grid .agri-product-card {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .agri-listing-page .agri-product-card-image .agri-product-art,
+  .agri-home-products .agri-product-card-image .agri-product-art,
+  .agri-related-grid .agri-product-card-image .agri-product-art {
+    height: clamp(125px, 36vw, 175px);
+  }
+
+  .agri-listing-page .agri-product-info,
+  .agri-home-products .agri-product-info,
+  .agri-related-grid .agri-product-info {
+    min-width: 0;
+    padding: 10px;
+  }
+
+  .agri-listing-page .agri-product-info h3,
+  .agri-home-products .agri-product-info h3,
+  .agri-related-grid .agri-product-info h3 {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .agri-product-info .agri-add-button,
+  .agri-product-info .agri-primary-button {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .agri-category-grid,
+  .agri-category-feature-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+  }
+
+  .agri-detail-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .agri-detail-visual {
+    min-height: 250px;
+  }
+
+  .agri-detail-copy {
+    min-width: 0;
+  }
+
+  .agri-detail-copy h1 {
+    font-size: clamp(26px, 7vw, 34px);
+    line-height: 1.16;
+    overflow-wrap: anywhere;
+  }
+
+  .agri-detail-add {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(120px, 1fr);
+    gap: 10px;
+  }
+
+  .agri-cart-layout,
+  .agri-checkout-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .agri-cart-lines,
+  .agri-checkout-main {
+    min-width: 0;
+  }
+
+  .agri-cart-line {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 8px 11px;
+    padding: 12px;
+  }
+
+  .agri-cart-line > a:first-child {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    width: 68px;
+  }
+
+  .agri-cart-product {
+    grid-column: 2 / 4;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  .agri-cart-product strong {
+    overflow-wrap: anywhere;
+  }
+
+  .agri-cart-line .agri-quantity {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .agri-cart-line .agri-cart-price {
+    grid-column: 3;
+    grid-row: 2;
+    white-space: nowrap;
+  }
+
+  .agri-cart-line .agri-remove {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .agri-order-summary {
+    position: static;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .agri-checkout-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+  }
+
+  .agri-checkout-fields label {
+    min-width: 0;
+  }
+
+  .agri-checkout-fields input,
+  .agri-checkout-fields select,
+  .agri-checkout-fields textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    font-size: 16px;
+  }
+
+  .agri-checkout-page .agri-primary-button,
+  .agri-order-summary .agri-primary-button {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .agri-contact-layout,
+  .agri-contact-form,
+  .agri-contact-details {
+    min-width: 0;
+  }
+
+  .agri-site input,
+  .agri-site select,
+  .agri-site textarea {
+    max-width: 100%;
+  }
+
+  .agri-site button,
+  .agri-site .agri-primary-button,
+  .agri-site .agri-outline-button {
+    min-height: 42px;
+  }
+}
+
+@media (max-width: 420px) {
+  .agri-container {
+    width: calc(100% - 24px);
+  }
+
+  .agri-header-inner {
+    grid-template-columns: minmax(0, 1fr) 38px 38px 38px;
+    gap: 7px;
+  }
+
+  .agri-header .agri-logo strong {
+    font-size: 20px;
+  }
+
+  .agri-header .agri-logo small {
+    font-size: 7px;
+    letter-spacing: 0;
+  }
+
+  .agri-header .agri-account,
+  .agri-header .agri-cart-link,
+  .agri-header .agri-menu-toggle {
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    min-height: 38px;
+  }
+
+  .agri-listing-toolbar {
+    grid-template-columns: minmax(0, 1fr) minmax(112px, auto);
+  }
+
+  .agri-checkout-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .agri-detail-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .agri-category-grid,
+  .agri-category-feature-grid {
+    gap: 8px;
+  }
+
+  .agri-cart-line {
+    grid-template-columns: 58px minmax(0, 1fr) auto;
+    gap: 7px 9px;
+    padding: 10px;
+  }
+
+  .agri-cart-line > a:first-child {
+    width: 58px;
+  }
+}
+
+@media (max-width: 359px) {
+  .agri-header .agri-logo small {
+    display: none;
+  }
+
+  .agri-header .agri-logo strong {
+    font-size: 18px;
+  }
+
+  .agri-listing-page .agri-product-grid,
+  .agri-home-products .agri-product-grid,
+  .agri-related-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .agri-category-grid,
+  .agri-category-feature-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
