@@ -58,6 +58,39 @@ async function uploadProductImageToStorage(file: { mimetype: string; buffer: Buf
   return `${supabaseUrl}/storage/v1/object/public/${productImageBucket}/${encodedStoragePath(objectPath)}`;
 }
 
+async function uploadHomepageHeroBannerToStorage(file: { mimetype: string; buffer: Buffer }, extension: string) {
+  const objectPath = `home-hero-banners/${randomUUID()}${extension}`;
+  const config = productImageStorageConfig();
+  if (config) {
+    const { supabaseUrl, secretKey } = config;
+    const response = await fetch(`${supabaseUrl}/storage/v1/object/${productImageBucket}/${encodedStoragePath(objectPath)}`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${secretKey}`,
+        apikey: secretKey,
+        'content-type': file.mimetype,
+        'cache-control': 'max-age=3600',
+        'x-upsert': 'false',
+      },
+      body: new Uint8Array(file.buffer),
+    }).catch(() => {
+      throw new ServiceUnavailableException('Could not connect to Supabase Storage');
+    });
+    if (!response.ok) throw new ServiceUnavailableException(`Supabase Storage rejected the homepage banner upload (${response.status})`);
+    return `${supabaseUrl}/storage/v1/object/public/${productImageBucket}/${encodedStoragePath(objectPath)}`;
+  }
+
+  const directory = join(publicUploadsRoot, 'home-hero-banners');
+  const filename = basename(objectPath);
+  try {
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, filename), file.buffer, { flag: 'wx' });
+    return `/uploads/${objectPath}`;
+  } catch {
+    throw new ServiceUnavailableException('Homepage banner storage is unavailable; configure Supabase Storage or a writable UPLOADS_DIR');
+  }
+}
+
 @ApiTags('admin')
 @ApiBearerAuth()
 @Roles('ADMIN', 'WAREHOUSE', 'DELIVERY', 'FINANCE', 'SUPPORT')
@@ -120,20 +153,16 @@ export class AdminController {
     if (!file) throw new BadRequestException('Choose a JPG, PNG, WebP, or AVIF image under 5 MB');
     const extension = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif' } as Record<string, string>)[file.mimetype];
     if (!extension) throw new BadRequestException('Unsupported image type');
-    const directory = join(publicUploadsRoot, 'home-hero-banners');
-    await mkdir(directory, { recursive: true });
-    const filename = `${randomUUID()}${extension}`;
-    const imageUrl = `/uploads/home-hero-banners/${filename}`;
-    const imagePath = join(directory, filename);
-    await writeFile(imagePath, file.buffer, { flag: 'wx' });
+    const imageUrl = await uploadHomepageHeroBannerToStorage(file, extension);
     try {
       const previousImageUrl = (await this.admin.homepageHeroBanners()).find((banner) => banner.id === id)?.imageUrl;
       const banners = await this.admin.saveHomepageHeroBannerImage(req.user.sub, id, imageUrl);
       const prefix = '/uploads/home-hero-banners/';
-      if (previousImageUrl?.startsWith(prefix)) await unlink(join(directory, basename(previousImageUrl))).catch(() => undefined);
+      if (previousImageUrl?.startsWith(prefix)) await unlink(join(publicUploadsRoot, 'home-hero-banners', basename(previousImageUrl))).catch(() => undefined);
       return banners;
     } catch (error) {
-      await unlink(imagePath).catch(() => undefined);
+      const prefix = '/uploads/home-hero-banners/';
+      if (imageUrl.startsWith(prefix)) await unlink(join(publicUploadsRoot, 'home-hero-banners', basename(imageUrl))).catch(() => undefined);
       throw error;
     }
   }
