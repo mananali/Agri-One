@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, InternalServerErrorException, Param, Patch, Post, Put, Query, Req, Res, ServiceUnavailableException, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, Res, ServiceUnavailableException, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -18,7 +18,7 @@ const productImageBucket = 'product-images';
 function productImageStorageConfig() {
   const supabaseUrl = process.env.SUPABASE_URL?.trim().replace(/\/+$/, '');
   const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
-  if (!supabaseUrl || !secretKey) throw new InternalServerErrorException('Supabase product image storage is not configured');
+  if (!supabaseUrl || !secretKey) return null;
   return { supabaseUrl, secretKey };
 }
 
@@ -27,8 +27,20 @@ function encodedStoragePath(path: string) {
 }
 
 async function uploadProductImageToStorage(file: { mimetype: string; buffer: Buffer }, extension: string) {
-  const { supabaseUrl, secretKey } = productImageStorageConfig();
   const objectPath = `products/${randomUUID()}${extension}`;
+  const config = productImageStorageConfig();
+  if (!config) {
+    const directory = join(publicUploadsRoot, 'products');
+    const filename = basename(objectPath);
+    try {
+      await mkdir(directory, { recursive: true });
+      await writeFile(join(directory, filename), file.buffer, { flag: 'wx' });
+      return `/uploads/products/${filename}`;
+    } catch {
+      throw new ServiceUnavailableException('Product image storage is unavailable; configure Supabase Storage or a writable UPLOADS_DIR');
+    }
+  }
+  const { supabaseUrl, secretKey } = config;
   const response = await fetch(`${supabaseUrl}/storage/v1/object/${productImageBucket}/${encodedStoragePath(objectPath)}`, {
     method: 'POST',
     headers: {
