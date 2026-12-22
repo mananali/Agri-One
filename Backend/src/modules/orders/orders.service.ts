@@ -150,7 +150,7 @@ export class OrdersService {
   async checkout(user: AuthUser, dto: CheckoutDto, idempotencyKey?: string) {
     if (!user.organizationId) throw new BadRequestException('Retailer account has no organization');
     if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 128) throw new BadRequestException('Provide an Idempotency-Key header between 8 and 128 characters');
-    const retailer = await this.prisma.organization.findUnique({ where: { id: user.organizationId }, select: { id: true, name: true, type: true, verificationStatus: true, gstin: true, shopState: true, shopCity: true, shopDistrict: true, shopNumber: true, shopArea: true, shopPinCode: true } });
+    const retailer = await this.prisma.organization.findUnique({ where: { id: user.organizationId }, select: { id: true, name: true, type: true, verificationStatus: true, gstin: true, shopState: true, shopCity: true, shopDistrict: true, shopNumber: true, shopArea: true, shopPinCode: true, retailerCreditLimit: true } });
     if (!retailer || retailer.type !== 'RETAILER') throw new ForbiddenException('A retailer organization is required');
     if (retailer.verificationStatus !== VerificationStatus.APPROVED) throw new ForbiddenException('Retailer business verification must be approved before checkout');
     const previous = await this.prisma.customerOrder.findFirst({ where: { retailerId: retailer.id, idempotencyKey }, include: { fulfillments: { include: { lines: true } }, payments: { orderBy: { createdAt: 'desc' }, take: 1 } } });
@@ -175,6 +175,20 @@ export class OrdersService {
         const discountPercent = livePromotions
           .filter((promotion) => promotion.discountPercent && (promotion.type === 'FESTIVAL' || (promotion.type === 'BULK' && orderQuantity >= (promotion.minimumOrderQuantity ?? Number.MAX_SAFE_INTEGER))))
           .reduce((best, promotion) => Math.max(best, Number(promotion.discountPercent)), 0);
+        const grossRequestedSubtotal = offers.reduce((sum, offer) => sum.add(offer.price.mul(requested.get(offer.id)!)), new Prisma.Decimal(0));
+        const normalizedCouponCode = dto.couponCode?.trim().toUpperCase();
+        let couponDiscountPercent = 0;
+        if (normalizedCouponCode) {
+          const couponSetting = await tx.platformSetting.findUnique({ where: { key: 'promotions.coupons' }, select: { value: true } });
+          const couponSettings = couponSetting?.value && typeof couponSetting.value === 'object' && !Array.isArray(couponSetting.value) ? couponSetting.value as Record<string, unknown> : {};
+          const coupons = Array.isArray(couponSettings.coupons) ? couponSettings.coupons as Record<string, unknown>[] : [];
+          const coupon = coupons.find((item) => item.code === normalizedCouponCode && item.isActive === true);
+          if (!coupon) throw new BadRequestException('This coupon code is not active or does not exist');
+          if (typeof coupon.expiresAt === 'string' && new Date(`${coupon.expiresAt}T23:59:59`).getTime() < Date.now()) throw new BadRequestException('This coupon code has expired');
+          if (grossRequestedSubtotal.lessThan(Number(coupon.minimumOrderValue ?? 0))) throw new BadRequestException('The order does not meet this coupon minimum value');
+          couponDiscountPercent = Math.max(0, Math.min(100 - discountPercent, Number(coupon.discountPercent ?? 0)));
+        }
+        const checkoutDiscountPercent = discountPercent + couponDiscountPercent;
         const coinsPer100 = livePromotions.filter((promotion) => promotion.type === 'REWARDS').reduce((best, promotion) => Math.max(best, promotion.coinsPer100), 0);
         const sellerSetting = await tx.platformSetting.findUnique({ where: { key: 'invoice.seller' }, select: { value: true } });
         const sellerSettings = sellerSetting?.value && typeof sellerSetting.value === 'object' && !Array.isArray(sellerSetting.value) ? sellerSetting.value as Record<string, unknown> : {};
@@ -198,7 +212,7 @@ export class OrdersService {
           if (reservation.count !== 1) throw new ConflictException(`Stock changed while reserving ${offer.product.name}; retry checkout`);
 
           const gross = offer.price.mul(quantity).toDecimalPlaces(2);
-          const discountAmount = gross.mul(discountPercent).div(100).toDecimalPlaces(2);
+          const discountAmount = gross.mul(checkoutDiscountPercent).div(100).toDecimalPlaces(2);
           const net = gross.sub(discountAmount);
           const taxRate = offer.product.taxRate;
           const taxableAmount = offer.product.taxInclusivePrice
@@ -225,6 +239,23 @@ export class OrdersService {
           discountTotal = discountTotal.add(discountAmount);
         }
 
+        const deliveryPricingSetting = await tx.platformSetting.findUnique({ where: { key: 'delivery.pricing' }, select: { value: true } });
+        const deliveryPricing = deliveryPricingSetting?.value && typeof deliveryPricingSetting.value === 'object' && !Array.isArray(deliveryPricingSetting.value) ? deliveryPricingSetting.value as Record<string, unknown> : {};
+        const flatDeliveryFee = Number(deliveryPricing.flatFee ?? 0);
+        const freeDeliveryAbove = Number(deliveryPricing.freeAbove ?? Number.POSITIVE_INFINITY);
+        const deliveryFee = deliveryPricing.enabled === true && Number.isFinite(flatDeliveryFee) && flatDeliveryFee >= 0 && grossSubtotal.lessThan(freeDeliveryAbove) ? new Prisma.Decimal(flatDeliveryFee) : new Prisma.Decimal(0);
+        const orderTotal = subtotal.add(taxTotal).add(deliveryFee);
+        if (retailer.retailerCreditLimit !== null) {
+          const dueRows = await tx.$queryRaw<{ due: Prisma.Decimal | null }[]>`
+            SELECT COALESCE(SUM(o."total" - COALESCE(p.paid, 0) + COALESCE(rf.refunded, 0)), 0) AS due
+            FROM "CustomerOrder" o
+            LEFT JOIN (SELECT "customerOrderId", SUM("amount") AS paid FROM "Payment" WHERE "status" IN ('PAID','PARTIALLY_REFUNDED','REFUNDED') GROUP BY "customerOrderId") p ON p."customerOrderId"=o."id"
+            LEFT JOIN (SELECT "customerOrderId", SUM("amount") AS refunded FROM "FinancialTransaction" WHERE "type"='REFUND' GROUP BY "customerOrderId") rf ON rf."customerOrderId"=o."id"
+            WHERE o."retailerId"=${retailer.id} AND o."status"='DELIVERED' AND NOT EXISTS (SELECT 1 FROM "OrderReturnRequest" rr WHERE rr."customerOrderId"=o."id" AND rr."status"='COMPLETED')`;
+          const currentDue = dueRows[0]?.due ?? new Prisma.Decimal(0);
+          if (currentDue.add(orderTotal).greaterThan(retailer.retailerCreditLimit)) throw new BadRequestException(`This order would exceed your retailer credit limit of ₹${retailer.retailerCreditLimit.toString()}`);
+        }
+
         const addressFields = {
           shopName: dto.deliveryName.trim(),
           phone: dto.deliveryPhone,
@@ -249,7 +280,7 @@ export class OrdersService {
           idempotencyKey, paymentMethod: 'COD', retailerId: retailer.id, deliveryName: dto.deliveryName.trim(), deliveryPhone: dto.deliveryPhone,
           deliveryAddress: null, deliveryArea: dto.deliveryArea.trim(), deliveryDistrict: dto.deliveryDistrict.trim(), deliveryPinCode: dto.deliveryPinCode,
           deliveryState: placeOfSupply || null,
-          subtotal: grossSubtotal, taxTotal, discountTotal, rewardPoints: coinsPer100 > 0 ? Math.floor(Number(subtotal.add(taxTotal)) / 100) * coinsPer100 : 0, total: subtotal.add(taxTotal),
+          subtotal: grossSubtotal, taxTotal, discountTotal, deliveryFee, rewardPoints: coinsPer100 > 0 ? Math.floor(Number(subtotal.add(taxTotal)) / 100) * coinsPer100 : 0, total: orderTotal,
         } });
 
         const cashPayment = await tx.payment.create({ data: {
@@ -273,7 +304,7 @@ export class OrdersService {
           fulfillments.push(fulfillment);
           for (const { offer, quantity } of group.lines) await tx.inventoryMovement.create({ data: { offerId: offer.id, actorId: user.sub, type: InventoryMovementType.RESERVATION, quantity, reason: 'Checkout stock reservation', referenceId: fulfillment.id } });
         }
-        await tx.auditEvent.create({ data: { actorId: user.sub, action: 'ORDER_PLACED', entityType: 'CustomerOrder', entityId: order.id, after: { orderNumber: order.orderNumber, fulfillmentCount: fulfillments.length, sourceTypes: [...new Set(fulfillments.map((f) => f.source))] } } });
+        await tx.auditEvent.create({ data: { actorId: user.sub, action: 'ORDER_PLACED', entityType: 'CustomerOrder', entityId: order.id, after: { orderNumber: order.orderNumber, fulfillmentCount: fulfillments.length, sourceTypes: [...new Set(fulfillments.map((f) => f.source))], couponCode: normalizedCouponCode ?? null, deliveryFee: deliveryFee.toString() } } });
         return { ...order, payment: cashPayment, fulfillments };
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 5000, timeout: 15000 });
       } catch (error) {

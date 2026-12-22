@@ -36,7 +36,7 @@ export class AuthService {
     }
   }
 
-  async login(dto: LoginDto) {
+  async login(dto: LoginDto, ipAddress?: string | null) {
     const identifier = dto.email.trim();
     const normalizedIdentifier = identifier.toLowerCase();
     const isAdminAlias = normalizedIdentifier === 'admin';
@@ -51,6 +51,9 @@ export class AuthService {
     const password = user?.email === 'codeenv@agri-one.local' && user.role === UserRole.ADMIN ? dto.password.toLowerCase() : dto.password;
     if (!user || !(await compare(password, user.passwordHash)) || user.status !== 'ACTIVE') {
       throw new UnauthorizedException('Email or password is incorrect');
+    }
+    if (user.role !== UserRole.RETAILER && user.role !== UserRole.SUPPLIER) {
+      await this.prisma.auditEvent.create({ data: { actorId: user.id, action: 'AUTH_LOGIN_SUCCESS', entityType: 'User', entityId: user.id, after: { role: user.role }, ipAddress: ipAddress || null } });
     }
     return { ...(await this.issueToken(user.id, user.role, user.organizationId)), user: this.safeUser(user), organization: this.safeOrganization(user.organization) };
   }

@@ -22,7 +22,7 @@ export class AuthController {
   @ApiOperation({ summary: 'Sign in and receive a bearer token' })
   async login(@Req() request: Request, @Body() dto: LoginDto) {
     await this.authRateLimit.checkLogin(request.ip ?? request.socket.remoteAddress ?? 'unknown', dto.email);
-    return this.auth.login(dto);
+    return this.auth.login(dto, request.ip ?? request.socket.remoteAddress ?? null);
   }
 
   @Post('test-retailer-login') @Public()

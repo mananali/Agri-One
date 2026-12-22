@@ -6,6 +6,10 @@ export class ReviewOrganizationDto {
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
 }
 
+export class RetailerCreditLimitDto {
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) creditLimit?: number | null;
+}
+
 export class ReviewKycDocumentDto {
   @IsIn(['APPROVED', 'REJECTED', 'NEEDS_CORRECTION']) status!: 'APPROVED' | 'REJECTED' | 'NEEDS_CORRECTION';
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
@@ -124,6 +128,10 @@ export class AdminShipmentStatusDto {
   @IsOptional() @IsString() @MaxLength(500) note?: string;
   @IsOptional() @IsString() @MaxLength(120) trackingNumber?: string;
   @IsOptional() @IsString() @MaxLength(500) failureReason?: string;
+}
+
+export class AdminShipmentAssignmentDto {
+  @IsOptional() @IsString() @MaxLength(100) assignedUserId?: string | null;
 }
 
 export class AdminPermissionsDto {

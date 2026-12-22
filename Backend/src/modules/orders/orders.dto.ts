@@ -12,6 +12,8 @@ export class CheckoutDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => CheckoutLineDto)
   items!: CheckoutLineDto[];
 
+  @IsOptional() @IsString() @MaxLength(32) couponCode?: string;
+
   @IsString() @Length(2, 120) deliveryName!: string;
   @IsPhoneNumber('IN') deliveryPhone!: string;
   @IsString() @Length(2, 100) deliveryArea!: string;

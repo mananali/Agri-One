@@ -8,7 +8,7 @@ import { basename, join, resolve } from 'node:path';
 import type { HomeOfferPoster } from '../../common/home-offer-posters';
 import { Roles } from '../../common/auth.decorator';
 import type { AuthenticatedRequest } from '../../common/auth.types';
-import { AdminCatalogStatusDto, AdminListQueryDto, AdminNamedRecordDto, AdminNotificationDto, AdminOfferDto, AdminOrganizationsQueryDto, AdminOrderDeliveryAddressDto, AdminOrderStatusDto, AdminPaymentStatusDto, AdminPermissionsDto, AdminProductDto, AdminPromotionDto, AdminSettingDto, AdminShipmentStatusDto, AdminUserStatusDto, MobileHomeProductSectionsDto, MobileHomeTopSellingDto, ReorderHomeOfferPostersDto, ReviewCertificateApplicationDto, ReviewKycDocumentDto, ReviewOrganizationDto, ReviewProductDto, ReviewReturnRequestDto, SupplierPermissionsDto, UpdateHomeOfferPosterDto } from './admin.dto';
+import { AdminCatalogStatusDto, AdminListQueryDto, AdminNamedRecordDto, AdminNotificationDto, AdminOfferDto, AdminOrganizationsQueryDto, AdminOrderDeliveryAddressDto, AdminOrderStatusDto, AdminPaymentStatusDto, AdminPermissionsDto, AdminProductDto, AdminPromotionDto, AdminSettingDto, AdminShipmentAssignmentDto, AdminShipmentStatusDto, AdminUserStatusDto, MobileHomeProductSectionsDto, MobileHomeTopSellingDto, ReorderHomeOfferPostersDto, ReviewCertificateApplicationDto, ReviewKycDocumentDto, ReviewOrganizationDto, ReviewProductDto, ReviewReturnRequestDto, RetailerCreditLimitDto, SupplierPermissionsDto, UpdateHomeOfferPosterDto } from './admin.dto';
 import { AdminService } from './admin.service';
 import { UpdateShopDetailsDto } from '../auth/shop-details.dto';
 
@@ -55,6 +55,7 @@ export class AdminController {
   @Get('access') access(@Req() req: AuthenticatedRequest) { return this.admin.adminAccess(req.user.sub); }
   @Get('overview') overview() { return this.admin.overview(); }
   @Get('organizations') organizations(@Query() query: AdminOrganizationsQueryDto) { return this.admin.organizations(query); }
+  @Patch('organizations/:id/credit-limit') updateRetailerCreditLimit(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: RetailerCreditLimitDto) { return this.admin.updateRetailerCreditLimit(req.user.sub, id, dto.creditLimit ?? null); }
   @Patch('organizations/:id/shop-details') updateOrganizationShopDetails(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: UpdateShopDetailsDto) { return this.admin.updateOrganizationShopDetails(req.user.sub, id, dto); }
   @Patch('organizations/:id/verification') verifyOrganization(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: ReviewOrganizationDto) { return this.admin.reviewOrganization(req.user.sub, id, dto); }
   @Get('organizations/:organizationId/documents/:documentId/file') async complianceDocumentFile(@Param('organizationId') organizationId: string, @Param('documentId') documentId: string, @Res() response: Response) { const file = await this.admin.complianceDocumentFile(organizationId, documentId); response.setHeader('Cache-Control', 'private, no-store'); response.type(file.mimeType); response.download(file.path, file.originalName); }
@@ -69,6 +70,7 @@ export class AdminController {
   @Get('products') products(@Query() query: AdminListQueryDto) { return this.admin.listProducts(query); }
   @Post('products') createProduct(@Req() req: AuthenticatedRequest, @Body() dto: AdminProductDto) { return this.admin.createProduct(req.user.sub, dto); }
   @Patch('products/:id') updateProduct(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminProductDto) { return this.admin.updateProduct(req.user.sub, id, dto); }
+  @Delete('products/:id') deleteProduct(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.admin.deleteProduct(req.user.sub, id); }
   @Patch('products/:id/archive') archiveProduct(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.admin.archiveProduct(req.user.sub, id); }
   @Patch('offers/:id') updateOffer(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminOfferDto) { return this.admin.updateOffer(req.user.sub, id, dto); }
   @Patch('products/:id/review') reviewProduct(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: ReviewProductDto) { return this.admin.reviewProduct(req.user.sub, id, dto); }
@@ -191,6 +193,7 @@ export class AdminController {
   @Patch('brands/:id/status') setBrandStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminCatalogStatusDto) { return this.admin.setCatalogStatus(req.user.sub, 'brand', id, dto.isActive); }
   @Get('inventory') inventory() { return this.admin.inventory(); }
   @Get('deliveries') deliveries() { return this.admin.deliveries(); }
+  @Patch('deliveries/:id/assignment') assignDelivery(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminShipmentAssignmentDto) { return this.admin.assignDelivery(req.user.sub, id, dto.assignedUserId); }
   @Patch('deliveries/:id/status') setDeliveryStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminShipmentStatusDto) { return this.admin.setDeliveryStatus(req.user.sub, id, dto); }
   @Get('ledger') ledger() { return this.admin.ledger(); }
   @Patch('payments/:id/status') setPaymentStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminPaymentStatusDto) { return this.admin.setPaymentStatus(req.user.sub, id, dto); }

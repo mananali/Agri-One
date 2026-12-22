@@ -39,10 +39,18 @@ export class AdminService {
     const where = { ...(query.type ? { type: query.type } : {}), ...(query.status ? { verificationStatus: query.status } : {}) };
     const pageSize = 25;
     const [data, total] = await this.prisma.$transaction([
-      this.prisma.organization.findMany({ where, select: { id: true, name: true, type: true, email: true, phone: true, gstin: true, businessLicenseNumber: true, kycDocuments: { select: { id: true, documentType: true, originalName: true, reviewStatus: true } }, shopPinCode: true, shopCity: true, shopDistrict: true, shopState: true, shopNumber: true, shopArea: true, shopLandmark: true, verificationStatus: true, verificationReason: true, createdAt: true, _count: { select: { users: true, kycDocuments: true } } }, orderBy: { createdAt: 'desc' }, skip: (Math.max(1, query.page) - 1) * pageSize, take: pageSize }),
+      this.prisma.organization.findMany({ where, select: { id: true, name: true, type: true, email: true, phone: true, gstin: true, businessLicenseNumber: true, kycDocuments: { select: { id: true, documentType: true, originalName: true, reviewStatus: true } }, shopPinCode: true, shopCity: true, shopDistrict: true, shopState: true, shopNumber: true, shopArea: true, shopLandmark: true, retailerCreditLimit: true, verificationStatus: true, verificationReason: true, createdAt: true, _count: { select: { users: true, kycDocuments: true } } }, orderBy: { createdAt: 'desc' }, skip: (Math.max(1, query.page) - 1) * pageSize, take: pageSize }),
       this.prisma.organization.count({ where }),
     ]);
     return { data, pagination: { page: Math.max(1, query.page), pageSize, total, totalPages: Math.ceil(total / pageSize) } };
+  }
+
+  async updateRetailerCreditLimit(actorId: string, id: string, creditLimit: number | null) {
+    const current = await this.prisma.organization.findUnique({ where: { id }, select: { id: true, name: true, type: true, retailerCreditLimit: true } });
+    if (!current || current.type !== OrganizationType.RETAILER) throw new NotFoundException('Retailer not found');
+    const updated = await this.prisma.organization.update({ where: { id }, data: { retailerCreditLimit: creditLimit === null ? null : new Prisma.Decimal(creditLimit) }, select: { id: true, name: true, retailerCreditLimit: true } });
+    await this.prisma.auditEvent.create({ data: { actorId, action: 'RETAILER_CREDIT_LIMIT_UPDATED', entityType: 'Organization', entityId: id, before: { retailerCreditLimit: current.retailerCreditLimit?.toString() ?? null }, after: { retailerCreditLimit: updated.retailerCreditLimit?.toString() ?? null } } });
+    return updated;
   }
 
   async reviewOrganization(actorId: string, id: string, dto: ReviewOrganizationDto) {
@@ -219,6 +227,26 @@ export class AdminService {
       return product;
     });
     return updated;
+  }
+
+  async deleteProduct(actorId: string, id: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const product = await tx.product.findUnique({ where: { id }, select: { id: true, name: true, status: true } });
+      if (!product) throw new NotFoundException('Product not found');
+
+      const [orderLines, movements, purchaseLines] = await Promise.all([
+        tx.orderLine.count({ where: { offer: { productId: id } } }),
+        tx.inventoryMovement.count({ where: { offer: { productId: id } } }),
+        tx.purchaseOrderLine.count({ where: { productId: id } }),
+      ]);
+      if (orderLines || movements || purchaseLines) {
+        throw new ConflictException('This product has order, stock movement, or purchase history and cannot be deleted. Keep it archived to preserve those records.');
+      }
+
+      await tx.product.delete({ where: { id } });
+      await tx.auditEvent.create({ data: { actorId, action: 'ADMIN_PRODUCT_DELETED', entityType: 'Product', entityId: id, before: { name: product.name, status: product.status } } });
+      return { id, deleted: true };
+    });
   }
 
   async pendingProducts(page = 1) { return this.listProducts({ page: Math.max(page, 1), pageSize: 25, status: 'PENDING_REVIEW' }); }
@@ -561,6 +589,22 @@ export class AdminService {
     });
   }
 
+  async assignDelivery(actorId: string, id: string, assignedUserId?: string | null) {
+    const current = await this.prisma.shipment.findUnique({ where: { id }, select: { id: true, assignedUserId: true, status: true } });
+    if (!current) throw new NotFoundException('Delivery record not found');
+    if (current.status === ShipmentStatus.DELIVERED || current.status === ShipmentStatus.RETURNED) throw new ConflictException('A completed delivery cannot be reassigned');
+    const nextUserId = assignedUserId?.trim() || null;
+    if (nextUserId) {
+      const user = await this.prisma.user.findUnique({ where: { id: nextUserId }, select: { id: true, role: true, status: true } });
+      if (!user || user.role !== UserRole.DELIVERY || user.status !== AccountStatus.ACTIVE) throw new BadRequestException('Choose an active delivery staff account');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.shipment.update({ where: { id }, data: { assignedUserId: nextUserId }, include: { assignedUser: { select: { id: true, name: true } } } });
+      await tx.auditEvent.create({ data: { actorId, action: nextUserId ? 'DELIVERY_ASSIGNED' : 'DELIVERY_UNASSIGNED', entityType: 'Shipment', entityId: id, before: { assignedUserId: current.assignedUserId }, after: { assignedUserId: nextUserId, assignedUserName: updated.assignedUser?.name ?? null } } });
+      return updated;
+    });
+  }
+
   async setDeliveryStatus(actorId: string, id: string, dto: AdminShipmentStatusDto) {
     const current = await this.prisma.shipment.findUnique({ where: { id }, include: { fulfillmentOrder: { include: { lines: true, customerOrder: { select: { id: true, orderNumber: true, retailerId: true, rewardPoints: true, paymentMethod: true, status: true } } } } } });
     if (!current) throw new NotFoundException('Delivery record not found');
@@ -639,7 +683,7 @@ export class AdminService {
   }
 
   async reports() {
-    const [orders, orderValues, products, inventory, lowStock, users, paymentTotals] = await this.prisma.$transaction([
+    const [orders, orderValues, products, inventory, lowStock, users, paymentTotals, taxTotals] = await this.prisma.$transaction([
       this.prisma.customerOrder.groupBy({ by: ['status'], _count: { _all: true }, orderBy: { status: 'asc' } }),
       this.prisma.customerOrder.aggregate({ _sum: { total: true }, _count: { _all: true }, where: { status: OrderStatus.DELIVERED, returnRequests: { none: { status: ReturnRequestStatus.COMPLETED } } } }),
       this.prisma.product.groupBy({ by: ['status'], _count: { _all: true }, orderBy: { status: 'asc' } }),
@@ -647,8 +691,9 @@ export class AdminService {
       this.prisma.productOffer.count({ where: { isActive: true, stockOnHand: { lte: 5 } } }),
       this.prisma.user.groupBy({ by: ['role'], _count: { _all: true }, orderBy: { role: 'asc' } }),
       this.prisma.payment.groupBy({ by: ['status'], _sum: { amount: true }, _count: { _all: true }, orderBy: { status: 'asc' } }),
+      this.prisma.customerOrder.groupBy({ by: ['status'], _sum: { taxTotal: true }, _count: { _all: true }, orderBy: { status: 'asc' } }),
     ]);
-    return { orders, orderValues: { count: orderValues._count._all, revenue: Number(orderValues._sum.total ?? 0) }, products, inventory: { offers: inventory._count._all, unitsOnHand: inventory._sum.stockOnHand ?? 0, lowStockOffers: lowStock }, users, paymentTotals };
+    return { orders, orderValues: { count: orderValues._count._all, revenue: Number(orderValues._sum.total ?? 0) }, products, inventory: { offers: inventory._count._all, unitsOnHand: inventory._sum.stockOnHand ?? 0, lowStockOffers: lowStock }, users, paymentTotals, taxTotals };
   }
 
   notifications() { return this.prisma.adminNotification.findMany({ orderBy: { createdAt: 'desc' }, take: 200, include: { createdBy: { select: { name: true } }, _count: { select: { recipients: true } } } }); }
