@@ -244,6 +244,8 @@ model User {
   passwordHash       String
   name               String
   profilePhotoStorageKey String?
+  profilePhotoUrl    String?
+  profilePhotoPublicId String?
   role               UserRole
   status             AccountStatus           @default(ACTIVE)
   isSuperAdmin       Boolean                 @default(false)
@@ -345,6 +347,8 @@ model Category {
   name        String    @unique
   slug        String    @unique
   description String?
+  imageUrl    String?
+  imagePublicId String?
   isActive    Boolean   @default(true)
   products    Product[]
   createdAt   DateTime  @default(now())
@@ -356,15 +360,17 @@ model Brand {
   slug        String    @unique
   description String?
   imageUrl    String?
+  imagePublicId String?
   isActive    Boolean   @default(true)
   products    Product[]
   createdAt   DateTime  @default(now())
 }
 
 model HomeCategoryCard {
-  slug      String   @id
-  imageUrl  String
-  updatedAt DateTime @updatedAt
+  slug         String   @id
+  imageUrl     String
+  imagePublicId String?
+  updatedAt    DateTime @updatedAt
 }
 
 model Product {
@@ -378,6 +384,7 @@ model Product {
   description     String?
   imageUrl        String?
   images          String[]        @default([])
+  imagePublicIds  String[]        @default([])
   packSize        String
   unit            String
   hsnCode         String?
@@ -446,6 +453,7 @@ model ProductOffer {
   packSize             String?
   unit                 String?
   imageUrl             String?
+  imagePublicId        String?
   piecesPerCase        Int?
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt
@@ -494,6 +502,8 @@ model CustomerOrder {
   discountTotal    Decimal              @default(0) @db.Decimal(12, 2)
   rewardPoints     Int                  @default(0)
   total            Decimal              @db.Decimal(12, 2)
+  images           String[]             @default([])
+  imagePublicIds   String[]             @default([])
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
   fulfillments     FulfillmentOrder[]

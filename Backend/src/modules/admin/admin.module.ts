@@ -4,6 +4,7 @@ import { AdminService } from './admin.service';
 import { NotificationsController } from './notifications.controller';
 import { ErpController } from './erp.controller';
 import { ErpService } from './erp.service';
+import { CloudinaryModule } from '../../common/cloudinary.module';
 
-@Module({ controllers: [AdminController, NotificationsController, ErpController], providers: [AdminService, ErpService] })
+@Module({ imports: [CloudinaryModule], controllers: [AdminController, NotificationsController, ErpController], providers: [AdminService, ErpService] })
 export class AdminModule {}

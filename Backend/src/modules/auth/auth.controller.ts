@@ -4,6 +4,7 @@ import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagg
 import type { Request, Response } from 'express';
 import { Public, Roles } from '../../common/auth.decorator';
 import type { AuthenticatedRequest } from '../../common/auth.types';
+import { imageUploadOptions } from '../../common/image-upload';
 import { AuthService } from './auth.service';
 import { AuthRateLimitService } from './auth-rate-limit.service';
 import { LoginDto, PrincipalCertificateApplicationDto, RegisterDto, RetailerBusinessProfileDto, SendPhoneOtpDto, TestRetailerLoginDto, UpdateProfileDto, UploadComplianceDocumentDto, VerifyPhoneOtpDto } from './auth.dto';
@@ -60,25 +61,17 @@ export class AuthController {
   current(@Req() request: AuthenticatedRequest) { return this.auth.currentUser(request.user.sub); }
 
   @Post('me/profile-photo') @ApiBearerAuth() @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file', {
-    limits: { fileSize: 5 * 1024 * 1024 },
-    fileFilter: (_request, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)),
-  }))
+  @UseInterceptors(FileInterceptor('file', imageUploadOptions()))
   @ApiOperation({ summary: 'Upload the signed-in user profile photo' })
   uploadProfilePhoto(@Req() request: AuthenticatedRequest, @UploadedFile() file?: { originalname: string; mimetype: string; buffer: Buffer }) {
-    if (!file) throw new BadRequestException('Choose a JPG, PNG, or WebP photo under 5 MB');
-    const validSignature = file.mimetype === 'image/jpeg'
-      ? file.buffer.subarray(0, 3).toString('hex') === 'ffd8ff'
-      : file.mimetype === 'image/png'
-        ? file.buffer.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'
-        : file.buffer.subarray(0, 4).toString() === 'RIFF' && file.buffer.subarray(8, 12).toString() === 'WEBP';
-    if (!validSignature) throw new BadRequestException('The photo contents do not match the selected image type');
+    if (!file) throw new BadRequestException('Choose a JPG, PNG, WebP, or AVIF photo under 5 MB');
     return this.auth.uploadProfilePhoto(request.user.sub, file);
   }
 
   @Get('me/profile-photo') @ApiBearerAuth()
   async profilePhoto(@Req() request: AuthenticatedRequest, @Res() response: Response) {
     const photo = await this.auth.getProfilePhoto(request.user.sub);
+    if ('url' in photo) return response.redirect(302, photo.url);
     response.setHeader('Cache-Control', 'private, no-store');
     response.type(photo.mimeType);
     return response.sendFile(photo.path);

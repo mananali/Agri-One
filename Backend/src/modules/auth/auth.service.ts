@@ -10,12 +10,13 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { LoginDto, PrincipalCertificateApplicationDto, RegisterDto, RetailerBusinessProfileDto, UpdateProfileDto } from './auth.dto';
 import { UpdateShopDetailsDto } from './shop-details.dto';
 import { decryptSensitive, encryptSensitive } from '../../common/sensitive-fields';
+import { CloudinaryService } from '../../common/cloudinary.service';
 
 const privateUploadsRoot = resolve(process.env.PRIVATE_UPLOADS_DIR || join(process.cwd(), 'private-uploads'));
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly config: ConfigService) {}
+  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly config: ConfigService, private readonly cloudinary: CloudinaryService) {}
 
   async register(dto: RegisterDto) {
     const role = dto.accountType === 'RETAILER' ? UserRole.RETAILER : UserRole.SUPPLIER;
@@ -156,28 +157,23 @@ export class AuthService {
   }
 
   async uploadProfilePhoto(userId: string, file: { mimetype: string; buffer: Buffer }) {
-    const current = await this.prisma.user.findUnique({ where: { id: userId }, select: { profilePhotoStorageKey: true } });
+    const current = await this.prisma.user.findUnique({ where: { id: userId }, select: { profilePhotoStorageKey: true, profilePhotoPublicId: true } });
     if (!current) throw new UnauthorizedException();
-    const extensionByMime: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
-    const extension = extensionByMime[file.mimetype];
-    if (!extension) throw new BadRequestException('Only JPG, PNG, and WebP photos are supported');
-    const storageKey = `${randomUUID()}${extension}`;
-    const directory = join(privateUploadsRoot, 'profile-photos');
-    await mkdir(directory, { recursive: true });
-    const path = join(directory, storageKey);
-    await writeFile(path, file.buffer, { flag: 'wx' });
+    const uploaded = await this.cloudinary.uploadImage(file, 'agri-one/farmers');
     try {
-      const user = await this.prisma.user.update({ where: { id: userId }, data: { profilePhotoStorageKey: storageKey }, select: { updatedAt: true } });
-      if (current.profilePhotoStorageKey) await unlink(join(directory, basename(current.profilePhotoStorageKey))).catch(() => undefined);
-      return { profilePhotoUrl: `/auth/me/profile-photo?v=${user.updatedAt.getTime()}` };
+      const user = await this.prisma.user.update({ where: { id: userId }, data: { profilePhotoUrl: uploaded.secureUrl, profilePhotoPublicId: uploaded.publicId, profilePhotoStorageKey: null }, select: { updatedAt: true } });
+      if (current.profilePhotoPublicId) await this.cloudinary.deleteImage(current.profilePhotoPublicId).catch(() => undefined);
+      if (current.profilePhotoStorageKey) await unlink(join(privateUploadsRoot, 'profile-photos', basename(current.profilePhotoStorageKey))).catch(() => undefined);
+      return { profilePhotoUrl: `${uploaded.secureUrl}?v=${user.updatedAt.getTime()}`, publicId: uploaded.publicId };
     } catch (error) {
-      await unlink(path).catch(() => undefined);
+      await this.cloudinary.deleteImage(uploaded.publicId).catch(() => undefined);
       throw error;
     }
   }
 
-  async getProfilePhoto(userId: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { profilePhotoStorageKey: true } });
+  async getProfilePhoto(userId: string): Promise<{ url: string } | { path: string; mimeType: string }> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { profilePhotoStorageKey: true, profilePhotoUrl: true } });
+    if (user?.profilePhotoUrl) return { url: user.profilePhotoUrl };
     if (!user?.profilePhotoStorageKey) throw new NotFoundException('Profile photo not found');
     const storageKey = basename(user.profilePhotoStorageKey);
     const path = join(privateUploadsRoot, 'profile-photos', storageKey);
@@ -388,8 +384,8 @@ export class AuthService {
     return { accessToken, tokenType: 'Bearer', expiresIn: this.config.get<string>('JWT_EXPIRES_IN') ?? '1d' };
   }
 
-  private safeUser(user: { id: string; email: string; username: string | null; name: string; phone: string | null; phoneVerifiedAt: Date | null; profilePhotoStorageKey: string | null; updatedAt: Date; role: UserRole }) {
-    return { id: user.id, email: user.email, username: user.username, name: user.name, phone: user.phone, phoneVerified: !!user.phoneVerifiedAt, profilePhotoUrl: user.profilePhotoStorageKey ? `/auth/me/profile-photo?v=${user.updatedAt.getTime()}` : null, role: user.role };
+  private safeUser(user: { id: string; email: string; username: string | null; name: string; phone: string | null; phoneVerifiedAt: Date | null; profilePhotoStorageKey: string | null; profilePhotoUrl?: string | null; updatedAt: Date; role: UserRole }) {
+    return { id: user.id, email: user.email, username: user.username, name: user.name, phone: user.phone, phoneVerified: !!user.phoneVerifiedAt, profilePhotoUrl: user.profilePhotoUrl ?? (user.profilePhotoStorageKey ? `/auth/me/profile-photo?v=${user.updatedAt.getTime()}` : null), role: user.role };
   }
 
   private safeOrganization(organization: { id: string; name: string; type: string; businessEntityType: string | null; verificationStatus: string; email: string | null; phone: string | null } | null) {

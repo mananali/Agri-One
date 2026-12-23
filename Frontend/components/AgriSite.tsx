@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { marketplaceCategories, marketplaceProducts, formatRupees, type MarketplaceProduct } from "@/lib/agri-data";
+import { marketplaceCategories, formatRupees, type MarketplaceProduct } from "@/lib/agri-data";
 import { fetchCatalogBrands, fetchCatalogCategories, fetchCatalogHomeOfferPosters, fetchCatalogHomepageHeroBannerOverrides, fetchCatalogHomeProductSections, fetchCatalogHomeTopSelling, fetchCatalogProduct, fetchCatalogProducts, fetchCatalogPromotions, toMarketplaceProduct, type CatalogBrand, type CatalogCategory, type CatalogHomeOfferPoster, type CatalogHomepageHeroBannerOverride, type CatalogHomeProductSections, type CatalogHomeTopSelling, type CatalogOffer, type CatalogRecord, type CatalogPromotion } from "@/lib/catalog-api";
 import { BrandMark } from "@/components/BrandMark";
 import { AuthForm } from "@/components/AuthForm";
@@ -70,10 +70,10 @@ const HOME_BANNERS = [
   { src: "/agri-one-banner3.png", alt: "Agri-One agriculture marketplace with seeds and crop products" },
 ] as const;
 const HOME_CATEGORY_CARDS = [
-  { name: "Fertilizers", slug: "fertilizers", bengali: "\u09B8\u09BE\u09B0", description: "Urea, DAP, NPK and more", image: "/products/fertilizer-dap.webp", alt: "Fertilizer bags" },
-  { name: "Seeds", slug: "seeds", bengali: "\u09AC\u09C0\u099C", description: "Rice, corn, vegetable and other seeds", image: "/products/seed-variety.webp", alt: "Vegetable seed packets" },
-  { name: "Pesticides", slug: "pesticides", bengali: "\u0995\u09C0\u099F\u09A8\u09BE\u09B6\u0995", description: "Insecticide, fungicide and herbicide", image: "/products/pesticide-hamla.webp", alt: "Crop protection bottle" },
-  { name: "Equipment", slug: "equipment", bengali: "\u0995\u09C3\u09B7\u09BF \u09AF\u09A8\u09CD\u09A4\u09CD\u09B0\u09AA\u09BE\u09A4\u09BF", description: "Sprayers, irrigation and more", image: "/products/pesticide-field.webp", alt: "Farmers using crop sprayers" },
+  { name: "Fertilizers", slug: "fertilizers", bengali: "\u09B8\u09BE\u09B0", description: "Urea, DAP, NPK and more", image: "", alt: "Fertilizer bags" },
+  { name: "Seeds", slug: "seeds", bengali: "\u09AC\u09C0\u099C", description: "Rice, corn, vegetable and other seeds", image: "", alt: "Vegetable seed packets" },
+  { name: "Pesticides", slug: "pesticides", bengali: "\u0995\u09C0\u099F\u09A8\u09BE\u09B6\u0995", description: "Insecticide, fungicide and herbicide", image: "", alt: "Crop protection bottle" },
+  { name: "Equipment", slug: "equipment", bengali: "\u0995\u09C3\u09B7\u09BF \u09AF\u09A8\u09CD\u09A4\u09CD\u09B0\u09AA\u09BE\u09A4\u09BF", description: "Sprayers, irrigation and more", image: "", alt: "Farmers using crop sprayers" },
 ] as const;
 const CART_KEY = "agri-one-cart-v2";
 const CART_PRODUCTS_KEY = "agri-one-cart-products-v1";
@@ -148,11 +148,10 @@ function addCartItem(id: string, quantity = 1, product?: MarketplaceProduct) {
 }
 
 function getCartProduct(id: string): MarketplaceProduct | undefined {
-  const localProduct = marketplaceProducts.find((product) => product.id === id);
-  if (typeof window === "undefined") return localProduct;
+  if (typeof window === "undefined") return undefined;
   try {
     const cached = JSON.parse(window.localStorage.getItem(CART_PRODUCTS_KEY) ?? "{}") as Record<string, MarketplaceProduct>;
-    return cached[id] ?? localProduct;
+    return cached[id];
   } catch { return undefined; }
 }
 
@@ -603,10 +602,10 @@ export function CheckoutPage() {
 }
 
 const ABOUT_PRODUCT_GROUPS = [
-  { number: "01", name: "Seeds", detail: "Field and vegetable seed varieties for different crops and growing seasons.", category: "seeds", image: "/products/seed-variety.webp", alt: "A range of vegetable seed packets" },
-  { number: "02", name: "Fertilizers & crop nutrition", detail: "Fertilizers, micronutrients, bio-inputs and plant-growth products.", category: "fertilizers", image: "/products/fertilizer-dap.webp", alt: "Fertilizer products for crop nutrition" },
-  { number: "03", name: "Crop protection", detail: "Pesticides, insecticides, fungicides and herbicides for crop care.", category: "pesticides", image: "/products/pesticide-hamla.webp", alt: "Crop protection product" },
-  { number: "04", name: "Farm tools & irrigation", detail: "Agricultural equipment, sprayers and irrigation supplies.", category: "equipment", image: "/products/pesticide-field.webp", alt: "Farmers spraying crops in a field" },
+  { number: "01", name: "Seeds", detail: "Field and vegetable seed varieties for different crops and growing seasons.", category: "seeds", image: "", alt: "A range of vegetable seed packets" },
+  { number: "02", name: "Fertilizers & crop nutrition", detail: "Fertilizers, micronutrients, bio-inputs and plant-growth products.", category: "fertilizers", image: "", alt: "Fertilizer products for crop nutrition" },
+  { number: "03", name: "Crop protection", detail: "Pesticides, insecticides, fungicides and herbicides for crop care.", category: "pesticides", image: "", alt: "Crop protection product" },
+  { number: "04", name: "Farm tools & irrigation", detail: "Agricultural equipment, sprayers and irrigation supplies.", category: "equipment", image: "", alt: "Farmers spraying crops in a field" },
 ] as const;
 
 export function AboutLandingPage() {

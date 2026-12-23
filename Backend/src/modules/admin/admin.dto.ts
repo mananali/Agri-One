@@ -34,6 +34,7 @@ export class AdminOrganizationsQueryDto {
 export class AdminProductVariantDto {
   @IsOptional() @IsString() @MaxLength(100) id?: string;
   @IsOptional() @IsString() @MaxLength(500) imageUrl?: string | null;
+  @IsOptional() @IsString() @MaxLength(255) imagePublicId?: string | null;
   @IsString() @MaxLength(80) packSize!: string;
   @IsString() @MaxLength(30) unit!: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) piecesPerCase?: number | null;
@@ -54,6 +55,7 @@ export class AdminProductDto {
   @IsOptional() @IsString() @MaxLength(20) hsnCode?: string;
   @IsOptional() @IsString() @MaxLength(500) imageUrl?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @MaxLength(500, { each: true }) images?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @MaxLength(255, { each: true }) imagePublicIds?: string[];
   @Type(() => Number) @IsNumber() @Min(0) price!: number;
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0) mrp?: number;
   @Type(() => Number) @IsNumber() @Min(0) @Max(100) taxRate = 0;
@@ -80,6 +82,7 @@ export class AdminNamedRecordDto {
   @IsString() @MaxLength(100) name!: string;
   @IsOptional() @IsString() @MaxLength(500) description?: string;
   @IsOptional() @IsString() @MaxLength(500) imageUrl?: string;
+  @IsOptional() @IsString() @MaxLength(255) imagePublicId?: string | null;
 }
 
 export class AdminCatalogStatusDto {
@@ -88,6 +91,15 @@ export class AdminCatalogStatusDto {
 
 export class HomeCategoryCardDto {
   @IsString() @MaxLength(500) imageUrl!: string;
+  @IsOptional() @IsString() @MaxLength(255) imagePublicId?: string | null;
+}
+
+export class CloudinaryImageUploadDto {
+  @IsIn(['products', 'categories', 'farmers', 'banners', 'orders']) folder!: 'products' | 'categories' | 'farmers' | 'banners' | 'orders';
+}
+
+export class DeleteCloudinaryImageDto {
+  @IsString() @MaxLength(255) publicId!: string;
 }
 
 export class AdminOrderStatusDto {

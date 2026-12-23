@@ -1,4 +1,4 @@
-import { marketplaceProducts, type MarketplaceProduct } from "./agri-data";
+import type { MarketplaceProduct } from "./agri-data";
 import { getApiBase, getApiOrigin } from "./api-base";
 
 export type CatalogOffer = {
@@ -63,9 +63,9 @@ async function cachedCatalogRequest<T>(key: string, signal: AbortSignal, load: (
 }
 
 const categoryMedia: Record<string, Pick<MarketplaceProduct, "art" | "tone" | "image" | "imageAlt" | "imageFit">> = {
-  fertilizers: { art: "bag", tone: "green", image: "/products/fertilizer-urea.webp", imageAlt: "Fertilizer product", imageFit: "contain" },
-  seeds: { art: "seed", tone: "green", image: "/products/seed-variety.webp", imageAlt: "Crop seed products", imageFit: "contain" },
-  pesticides: { art: "bottle", tone: "green", image: "/products/pesticide-hamla.webp", imageAlt: "Crop protection product", imageFit: "contain" },
+  fertilizers: { art: "bag", tone: "green", image: "", imageAlt: "Fertilizer product", imageFit: "contain" },
+  seeds: { art: "seed", tone: "green", image: "", imageAlt: "Crop seed products", imageFit: "contain" },
+  pesticides: { art: "bottle", tone: "green", image: "", imageAlt: "Crop protection product", imageFit: "contain" },
   equipment: { art: "tractor", tone: "yellow", image: "", imageAlt: "Farm equipment", imageFit: "contain" },
 };
 
@@ -80,7 +80,7 @@ export function toMarketplaceProduct(record: CatalogRecord): MarketplaceProduct 
   const imageUrls = (record.images?.length ? record.images : record.imageUrl ? [record.imageUrl] : []).map((url) => url.startsWith("http") ? url : `${getApiOrigin()}${url}`);
 
   return {
-    id: marketplaceProducts.find((product) => product.slug === record.slug)?.id ?? record.id,
+    id: record.id,
     offerId: availableOffer?.id,
     slug: record.slug,
     name: record.name,

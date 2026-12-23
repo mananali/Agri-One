@@ -121,6 +121,8 @@ CI also builds the website, API container and Expo web export.
 
 Production deployment assets live in `Backend/deploy/production/`. Copy `production.env.example` to `production.env`, fill in secrets, then run these from the repository root:
 
+Cloudinary setup, supported API routes, Render environment names, and image limits are documented in [Backend/deploy/cloudinary.md](Backend/deploy/cloudinary.md).
+
 ```powershell
 docker compose --env-file Backend/deploy/production/production.env -f Backend/deploy/production/docker-compose.production.yml config --quiet
 docker compose --env-file Backend/deploy/production/production.env -f Backend/deploy/production/docker-compose.production.yml up --build -d

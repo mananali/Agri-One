@@ -4,9 +4,10 @@ import { JwtModule } from '@nestjs/jwt';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AuthRateLimitService } from './auth-rate-limit.service';
+import { CloudinaryModule } from '../../common/cloudinary.module';
 
 @Module({
-  imports: [ConfigModule, JwtModule.registerAsync({
+  imports: [ConfigModule, CloudinaryModule, JwtModule.registerAsync({
     global: true,
     imports: [ConfigModule],
     inject: [ConfigService],

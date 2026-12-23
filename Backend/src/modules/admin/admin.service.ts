@@ -11,6 +11,18 @@ import type { AdminOrderDeliveryAddressDto } from './admin.dto';
 import { AdminListQueryDto, AdminNamedRecordDto, AdminNotificationDto, AdminOfferDto, AdminOrganizationsQueryDto, AdminOrderStatusDto, AdminPaymentStatusDto, AdminPermissionsDto, AdminProductDto, AdminPromotionDto, AdminSettingDto, AdminShipmentStatusDto, AdminUserStatusDto, MobileHomeProductSectionsDto, ReorderHomeOfferPostersDto, ReviewCertificateApplicationDto, ReviewKycDocumentDto, ReviewOrganizationDto, ReviewProductDto, ReviewReturnRequestDto, UpdateHomeOfferPosterDto } from './admin.dto';
 import { UpdateShopDetailsDto } from '../auth/shop-details.dto';
 
+function cloudinaryPublicIdFromUrl(imageUrl?: string | null) {
+  if (!imageUrl) return null;
+  try {
+    const parsed = new URL(imageUrl);
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') return null;
+    const uploadMarker = '/image/upload/';
+    const markerIndex = parsed.pathname.indexOf(uploadMarker);
+    if (markerIndex < 0) return null;
+    return parsed.pathname.slice(markerIndex + uploadMarker.length).replace(/^v\d+\//, '').replace(/\.[a-z0-9]+$/i, '') || null;
+  } catch { return null; }
+}
+
 const privateUploadsRoot = resolve(process.env.PRIVATE_UPLOADS_DIR || join(process.cwd(), 'private-uploads'));
 
 @Injectable()
@@ -156,8 +168,8 @@ export class AdminService {
         const product = await tx.product.create({
           data: {
             name: dto.name.trim(), slug: `${baseSlug}-${randomUUID().slice(0, 6)}`, categoryId: category.id, brandId: brand?.id ?? null,
-            description: dto.description?.trim() || null, imageUrl: dto.images?.[0] ?? dto.imageUrl ?? null, images: dto.images ?? (dto.imageUrl ? [dto.imageUrl] : []), packSize: primaryVariant.packSize.trim(), unit: primaryVariant.unit.trim(), hsnCode: dto.hsnCode?.trim() || null, taxRate: dto.taxRate, taxInclusivePrice: dto.taxInclusivePrice ?? false, status,
-            offers: { create: variants.map((variant) => ({ sellerOrganizationId: organization.id, source: FulfillmentSource.AGRI_ONE_STOCK, sellerSku: variant.sellerSku.trim(), price: variant.price, mrp: variant.mrp ?? variant.price, minimumOrderQuantity: variant.minimumOrderQuantity, stockOnHand: variant.stockOnHand, packSize: variant.packSize.trim(), unit: variant.unit.trim(), imageUrl: variant.imageUrl || dto.images?.[0] || dto.imageUrl || null, piecesPerCase: variant.piecesPerCase ?? null, isActive: status === ProductStatus.APPROVED })) },
+            description: dto.description?.trim() || null, imageUrl: dto.images?.[0] ?? dto.imageUrl ?? null, images: dto.images ?? (dto.imageUrl ? [dto.imageUrl] : []), imagePublicIds: dto.imagePublicIds ?? (dto.images ?? (dto.imageUrl ? [dto.imageUrl] : [])).flatMap((imageUrl) => { const publicId = cloudinaryPublicIdFromUrl(imageUrl); return publicId ? [publicId] : []; }), packSize: primaryVariant.packSize.trim(), unit: primaryVariant.unit.trim(), hsnCode: dto.hsnCode?.trim() || null, taxRate: dto.taxRate, taxInclusivePrice: dto.taxInclusivePrice ?? false, status,
+            offers: { create: variants.map((variant) => ({ sellerOrganizationId: organization.id, source: FulfillmentSource.AGRI_ONE_STOCK, sellerSku: variant.sellerSku.trim(), price: variant.price, mrp: variant.mrp ?? variant.price, minimumOrderQuantity: variant.minimumOrderQuantity, stockOnHand: variant.stockOnHand, packSize: variant.packSize.trim(), unit: variant.unit.trim(), imageUrl: variant.imageUrl || dto.images?.[0] || dto.imageUrl || null, imagePublicId: variant.imagePublicId || dto.imagePublicIds?.[0] || cloudinaryPublicIdFromUrl(variant.imageUrl || dto.images?.[0] || dto.imageUrl) || null, piecesPerCase: variant.piecesPerCase ?? null, isActive: status === ProductStatus.APPROVED })) },
           },
           include: { category: { select: { id: true, name: true } }, brand: { select: { id: true, name: true } }, offers: true },
         });
@@ -192,7 +204,7 @@ export class AdminService {
       if (offer && variant.stockOnHand < offer.reservedQuantity) throw new BadRequestException(`Stock for ${variant.packSize} ${variant.unit} cannot be set below the quantity reserved for open orders`);
     }
     const updated = await this.prisma.$transaction(async (tx) => {
-      const product = await tx.product.update({ where: { id }, data: { name: dto.name.trim(), categoryId: category.id, brandId: brand?.id ?? null, description: dto.description?.trim() || null, imageUrl: dto.images?.[0] ?? dto.imageUrl ?? null, ...(dto.images ? { images: dto.images } : {}), packSize: primaryVariant.packSize.trim(), unit: primaryVariant.unit.trim(), hsnCode: dto.hsnCode?.trim() || null, taxRate: dto.taxRate, taxInclusivePrice: dto.taxInclusivePrice ?? current.taxInclusivePrice, status, rejectionReason: null } });
+      const product = await tx.product.update({ where: { id }, data: { name: dto.name.trim(), categoryId: category.id, brandId: brand?.id ?? null, description: dto.description?.trim() || null, imageUrl: dto.images?.[0] ?? dto.imageUrl ?? null, ...(dto.images ? { images: dto.images } : {}), ...(dto.imagePublicIds ? { imagePublicIds: dto.imagePublicIds } : dto.images || dto.imageUrl ? { imagePublicIds: (dto.images ?? [dto.imageUrl!]).flatMap((imageUrl) => { const publicId = cloudinaryPublicIdFromUrl(imageUrl); return publicId ? [publicId] : []; }) } : {}), packSize: primaryVariant.packSize.trim(), unit: primaryVariant.unit.trim(), hsnCode: dto.hsnCode?.trim() || null, taxRate: dto.taxRate, taxInclusivePrice: dto.taxInclusivePrice ?? current.taxInclusivePrice, status, rejectionReason: null } });
       const retainedIds = new Set(variants.flatMap((variant) => variant.id ? [variant.id] : []));
       for (const offer of currentOffers) if (!retainedIds.has(offer.id)) await tx.productOffer.update({ where: { id: offer.id }, data: { isActive: false } });
       const organization = currentOffers[0]?.sellerOrganizationId ?? (await tx.organization.findFirst({ where: { type: OrganizationType.AGRI_ONE } }))?.id;
@@ -200,12 +212,12 @@ export class AdminService {
       for (const variant of variants) {
         const existing = variant.id ? currentOffers.find((entry) => entry.id === variant.id) : undefined;
         if (existing) {
-          const changed = await tx.productOffer.updateMany({ where: { id: existing.id, stockOnHand: existing.stockOnHand, reservedQuantity: { lte: variant.stockOnHand } }, data: { sellerSku: variant.sellerSku.trim(), price: variant.price, mrp: variant.mrp ?? variant.price, minimumOrderQuantity: variant.minimumOrderQuantity, stockOnHand: variant.stockOnHand, packSize: variant.packSize.trim(), unit: variant.unit.trim(), imageUrl: variant.imageUrl || dto.images?.[0] || dto.imageUrl || null, piecesPerCase: variant.piecesPerCase ?? null, isActive: active } });
+          const changed = await tx.productOffer.updateMany({ where: { id: existing.id, stockOnHand: existing.stockOnHand, reservedQuantity: { lte: variant.stockOnHand } }, data: { sellerSku: variant.sellerSku.trim(), price: variant.price, mrp: variant.mrp ?? variant.price, minimumOrderQuantity: variant.minimumOrderQuantity, stockOnHand: variant.stockOnHand, packSize: variant.packSize.trim(), unit: variant.unit.trim(), imageUrl: variant.imageUrl || dto.images?.[0] || dto.imageUrl || null, imagePublicId: variant.imagePublicId ?? dto.imagePublicIds?.[0] ?? cloudinaryPublicIdFromUrl(variant.imageUrl || dto.images?.[0] || dto.imageUrl) ?? existing.imagePublicId, piecesPerCase: variant.piecesPerCase ?? null, isActive: active } });
           if (changed.count !== 1) throw new ConflictException('Inventory changed while saving this product; refresh and retry');
           const stockDelta = variant.stockOnHand - existing.stockOnHand;
           if (stockDelta !== 0) await tx.inventoryMovement.create({ data: { offerId: existing.id, actorId, type: InventoryMovementType.ADJUSTMENT, quantity: stockDelta, reason: 'Admin product pack size updated' } });
         } else {
-          const offer = await tx.productOffer.create({ data: { productId: id, sellerOrganizationId: organization, source: FulfillmentSource.AGRI_ONE_STOCK, sellerSku: variant.sellerSku.trim(), price: variant.price, mrp: variant.mrp ?? variant.price, minimumOrderQuantity: variant.minimumOrderQuantity, stockOnHand: variant.stockOnHand, packSize: variant.packSize.trim(), unit: variant.unit.trim(), imageUrl: variant.imageUrl || dto.images?.[0] || dto.imageUrl || null, piecesPerCase: variant.piecesPerCase ?? null, isActive: active } });
+          const offer = await tx.productOffer.create({ data: { productId: id, sellerOrganizationId: organization, source: FulfillmentSource.AGRI_ONE_STOCK, sellerSku: variant.sellerSku.trim(), price: variant.price, mrp: variant.mrp ?? variant.price, minimumOrderQuantity: variant.minimumOrderQuantity, stockOnHand: variant.stockOnHand, packSize: variant.packSize.trim(), unit: variant.unit.trim(), imageUrl: variant.imageUrl || dto.images?.[0] || dto.imageUrl || null, imagePublicId: variant.imagePublicId || dto.imagePublicIds?.[0] || cloudinaryPublicIdFromUrl(variant.imageUrl || dto.images?.[0] || dto.imageUrl) || null, piecesPerCase: variant.piecesPerCase ?? null, isActive: active } });
           if (variant.stockOnHand > 0) await tx.inventoryMovement.create({ data: { offerId: offer.id, actorId, type: InventoryMovementType.RECEIPT, quantity: variant.stockOnHand, reason: 'New Agri-One product pack size', batchNumber: dto.batchNumber?.trim() || null, expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null } });
         }
       }
@@ -293,15 +305,15 @@ export class AdminService {
 
   async homepageHeroBanners() {
     const setting = await this.prisma.platformSetting.findUnique({ where: { key: HOMEPAGE_HERO_BANNERS_SETTING_KEY }, select: { value: true } });
-    const overrides = new Map(readHomepageHeroBannerOverrides(setting?.value).map((banner) => [banner.id, banner.imageUrl]));
-    return HOMEPAGE_HERO_BANNER_SLOTS.map((slot) => ({ ...slot, imageUrl: overrides.get(slot.id) ?? null }));
+    const overrides = new Map(readHomepageHeroBannerOverrides(setting?.value).map((banner) => [banner.id, banner]));
+    return HOMEPAGE_HERO_BANNER_SLOTS.map((slot) => ({ ...slot, imageUrl: overrides.get(slot.id)?.imageUrl ?? null, publicId: overrides.get(slot.id)?.publicId ?? null }));
   }
 
-  async saveHomepageHeroBannerImage(actorId: string, id: string, imageUrl: string) {
+  async saveHomepageHeroBannerImage(actorId: string, id: string, imageUrl: string, publicId?: string) {
     if (!HOMEPAGE_HERO_BANNER_SLOTS.some((slot) => slot.id === id)) throw new BadRequestException('Choose a homepage banner slot');
     const setting = await this.prisma.platformSetting.findUnique({ where: { key: HOMEPAGE_HERO_BANNERS_SETTING_KEY }, select: { value: true } });
     const overrides = readHomepageHeroBannerOverrides(setting?.value).filter((banner) => banner.id !== id);
-    await this.updateSetting(actorId, HOMEPAGE_HERO_BANNERS_SETTING_KEY, { banners: [...overrides, { id, imageUrl }] });
+    await this.updateSetting(actorId, HOMEPAGE_HERO_BANNERS_SETTING_KEY, { banners: [...overrides, { id, imageUrl, publicId: publicId ?? null }] });
     return this.homepageHeroBanners();
   }
 
@@ -311,19 +323,23 @@ export class AdminService {
     const current = readHomepageHeroBannerOverrides(setting?.value);
     const removed = current.find((banner) => banner.id === id) ?? null;
     if (removed) await this.updateSetting(actorId, HOMEPAGE_HERO_BANNERS_SETTING_KEY, { banners: current.filter((banner) => banner.id !== id) });
-    return { banners: await this.homepageHeroBanners(), removedImageUrl: removed?.imageUrl ?? null };
+    return { banners: await this.homepageHeroBanners(), removedImageUrl: removed?.imageUrl ?? null, removedPublicId: removed?.publicId ?? null };
   }
 
   async isActiveHomeCategory(slug: string) {
     return Boolean(await this.prisma.category.findFirst({ where: { slug, isActive: true }, select: { id: true } }));
   }
 
-  async saveHomeCategoryCardImage(actorId: string, slug: string, imageUrl: string) {
+  async saveHomeCategoryCardImage(actorId: string, slug: string, imageUrl: string, imagePublicId?: string) {
     if (!(await this.isActiveHomeCategory(slug))) throw new BadRequestException('Choose an active category for the homepage card');
     const current = await this.prisma.homeCategoryCard.findUnique({ where: { slug } });
-    const updated = await this.prisma.homeCategoryCard.upsert({ where: { slug }, create: { slug, imageUrl }, update: { imageUrl } });
-    await this.prisma.auditEvent.create({ data: { actorId, action: 'HOME_CATEGORY_CARD_IMAGE_UPDATED', entityType: 'HomeCategoryCard', entityId: slug, before: current ? { imageUrl: current.imageUrl } : undefined, after: { imageUrl } } });
-    return { slug: updated.slug, imageUrl: updated.imageUrl };
+    const updated = await this.prisma.homeCategoryCard.upsert({ where: { slug }, create: { slug, imageUrl, imagePublicId: imagePublicId ?? null }, update: { imageUrl, imagePublicId: imagePublicId ?? null } });
+    await this.prisma.auditEvent.create({ data: { actorId, action: 'HOME_CATEGORY_CARD_IMAGE_UPDATED', entityType: 'HomeCategoryCard', entityId: slug, before: current ? { imageUrl: current.imageUrl, imagePublicId: current.imagePublicId } : undefined, after: { imageUrl, imagePublicId } } });
+    return { slug: updated.slug, imageUrl: updated.imageUrl, imagePublicId: updated.imagePublicId };
+  }
+
+  async homeCategoryCardPublicId(slug: string) {
+    return (await this.prisma.homeCategoryCard.findUnique({ where: { slug }, select: { imagePublicId: true } }))?.imagePublicId ?? null;
   }
 
   async homeOfferPosters() {
@@ -369,9 +385,17 @@ export class AdminService {
     return removed;
   }
 
+  async saveCategoryImage(actorId: string, id: string, imageUrl: string, imagePublicId: string) {
+    const current = await this.prisma.category.findUnique({ where: { id } });
+    if (!current) throw new NotFoundException('Category not found');
+    const updated = await this.prisma.category.update({ where: { id }, data: { imageUrl, imagePublicId } });
+    await this.auditEvent(actorId, 'CATEGORY_IMAGE_UPDATED', 'Category', id, { imageUrl, imagePublicId });
+    return { id: updated.id, imageUrl: updated.imageUrl, imagePublicId: updated.imagePublicId };
+  }
+
   async createCategory(actorId: string, dto: AdminNamedRecordDto) {
     try {
-      const item = await this.prisma.category.create({ data: { name: dto.name.trim(), slug: slugify(dto.name), description: dto.description?.trim() || null } });
+      const item = await this.prisma.category.create({ data: { name: dto.name.trim(), slug: slugify(dto.name), description: dto.description?.trim() || null, imageUrl: dto.imageUrl ?? null, imagePublicId: dto.imagePublicId ?? cloudinaryPublicIdFromUrl(dto.imageUrl) } });
       await this.auditEvent(actorId, 'CATEGORY_CREATED', 'Category', item.id, { name: item.name });
       return item;
     } catch (error) { if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('Category name already exists'); throw error; }
@@ -379,7 +403,7 @@ export class AdminService {
 
   async createBrand(actorId: string, dto: AdminNamedRecordDto) {
     try {
-      const item = await this.prisma.brand.create({ data: { name: dto.name.trim(), slug: slugify(dto.name), description: dto.description?.trim() || null, imageUrl: dto.imageUrl || null } });
+      const item = await this.prisma.brand.create({ data: { name: dto.name.trim(), slug: slugify(dto.name), description: dto.description?.trim() || null, imageUrl: dto.imageUrl || null, imagePublicId: dto.imagePublicId ?? cloudinaryPublicIdFromUrl(dto.imageUrl) } });
       await this.auditEvent(actorId, 'BRAND_CREATED', 'Brand', item.id, { name: item.name, description: item.description, imageUrl: item.imageUrl });
       return item;
     } catch (error) { if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('Brand name already exists'); throw error; }
@@ -389,7 +413,7 @@ export class AdminService {
     const current = await this.prisma.brand.findUnique({ where: { id } });
     if (!current) throw new NotFoundException('Brand not found');
     try {
-      const updated = await this.prisma.brand.update({ where: { id }, data: { name: dto.name.trim(), slug: slugify(dto.name), description: dto.description?.trim() || null, imageUrl: dto.imageUrl || null } });
+      const updated = await this.prisma.brand.update({ where: { id }, data: { name: dto.name.trim(), slug: slugify(dto.name), description: dto.description?.trim() || null, imageUrl: dto.imageUrl || null, imagePublicId: dto.imagePublicId ?? cloudinaryPublicIdFromUrl(dto.imageUrl) } });
       await this.prisma.auditEvent.create({ data: { actorId, action: 'BRAND_UPDATED', entityType: 'Brand', entityId: id, before: { name: current.name, description: current.description, imageUrl: current.imageUrl }, after: { name: updated.name, description: updated.description, imageUrl: updated.imageUrl } } });
       return updated;
     } catch (error) { if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('Brand name already exists'); throw error; }
@@ -495,8 +519,11 @@ export class AdminService {
       ...(query.fromDate ? { gte: new Date(`${query.fromDate}T00:00:00.000+05:30`) } : {}),
       ...(query.toDate ? { lte: new Date(`${query.toDate}T23:59:59.999+05:30`) } : {}),
     };
+    const statuses = query.status?.split(',').map((status) => status.trim()).filter(Boolean) ?? [];
+    const validStatuses = new Set(Object.values(OrderStatus));
+    if (statuses.some((status) => !validStatuses.has(status as OrderStatus))) throw new BadRequestException('status contains an unsupported order status');
     const where: Prisma.CustomerOrderWhereInput = {
-      ...(query.status ? { status: query.status as OrderStatus } : {}),
+      ...(statuses.length === 1 ? { status: statuses[0] as OrderStatus } : statuses.length > 1 ? { status: { in: statuses as OrderStatus[] } } : {}),
       ...(Object.keys(createdAt).length ? { createdAt } : {}),
       ...(query.search ? { OR: [{ orderNumber: { contains: query.search, mode: 'insensitive' } }, { confirmationCode: { contains: query.search } }, { retailer: { name: { contains: query.search, mode: 'insensitive' } } }, { deliveryName: { contains: query.search, mode: 'insensitive' } }] } : {}),
     };
@@ -505,6 +532,43 @@ export class AdminService {
       this.prisma.customerOrder.count({ where }),
     ]);
     return { data, pagination: { page: query.page, pageSize: query.pageSize, total, totalPages: Math.ceil(total / query.pageSize) } };
+  }
+
+  async addOrderImages(actorId: string, id: string, images: { secureUrl: string; publicId: string }[]) {
+    const current = await this.prisma.customerOrder.findUnique({ where: { id }, select: { images: true, imagePublicIds: true } });
+    if (!current) throw new NotFoundException('Order not found');
+    if (current.images.length + images.length > 8) throw new BadRequestException('An order can have up to eight attached images');
+    const updated = await this.prisma.customerOrder.update({ where: { id }, data: { images: { push: images.map((image) => image.secureUrl) }, imagePublicIds: { push: images.map((image) => image.publicId) } }, select: { id: true, images: true, imagePublicIds: true } });
+    await this.auditEvent(actorId, 'ORDER_IMAGES_ADDED', 'CustomerOrder', id, { publicIds: images.map((image) => image.publicId) });
+    return updated;
+  }
+
+  async removeOrderImage(actorId: string, id: string, publicId: string) {
+    const current = await this.prisma.customerOrder.findUnique({ where: { id }, select: { images: true, imagePublicIds: true } });
+    if (!current) throw new NotFoundException('Order not found');
+    const imageIndex = current.imagePublicIds.indexOf(publicId);
+    if (imageIndex < 0) throw new NotFoundException('Order image not found');
+    const imageUrl = current.images[imageIndex];
+    const nextPublicIds = current.imagePublicIds.filter((item) => item !== publicId);
+    const nextImages = current.images.filter((_item, index) => index !== imageIndex);
+    const updated = await this.prisma.customerOrder.update({ where: { id }, data: { images: nextImages, imagePublicIds: nextPublicIds }, select: { id: true, images: true, imagePublicIds: true } });
+    await this.auditEvent(actorId, 'ORDER_IMAGE_REMOVED', 'CustomerOrder', id, { publicId });
+    return { ...updated, removedImageUrl: imageUrl, removedPublicId: publicId };
+  }
+
+  async isCloudinaryImageInUse(publicId: string) {
+    const [user, category, brand, homeCard, product, offer, order] = await Promise.all([
+      this.prisma.user.findFirst({ where: { profilePhotoPublicId: publicId }, select: { id: true } }),
+      this.prisma.category.findFirst({ where: { imagePublicId: publicId }, select: { id: true } }),
+      this.prisma.brand.findFirst({ where: { imagePublicId: publicId }, select: { id: true } }),
+      this.prisma.homeCategoryCard.findFirst({ where: { imagePublicId: publicId }, select: { slug: true } }),
+      this.prisma.product.findFirst({ where: { imagePublicIds: { has: publicId } }, select: { id: true } }),
+      this.prisma.productOffer.findFirst({ where: { imagePublicId: publicId }, select: { id: true } }),
+      this.prisma.customerOrder.findFirst({ where: { imagePublicIds: { has: publicId } }, select: { id: true } }),
+    ]);
+    if (user || category || brand || homeCard || product || offer || order) return true;
+    const [banners, posters] = await Promise.all([this.homepageHeroBanners(), this.homeOfferPosters()]);
+    return banners.some((banner) => banner.publicId === publicId) || posters.some((poster) => poster.publicId === publicId);
   }
 
   async updateOrderDeliveryAddress(actorId: string, id: string, dto: AdminOrderDeliveryAddressDto) {

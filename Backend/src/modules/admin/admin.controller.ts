@@ -1,102 +1,23 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, Res, ServiceUnavailableException, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, Res, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
 import type { HomeOfferPoster } from '../../common/home-offer-posters';
 import { Roles } from '../../common/auth.decorator';
 import type { AuthenticatedRequest } from '../../common/auth.types';
-import { AdminCatalogStatusDto, AdminListQueryDto, AdminNamedRecordDto, AdminNotificationDto, AdminOfferDto, AdminOrganizationsQueryDto, AdminOrderDeliveryAddressDto, AdminOrderStatusDto, AdminPaymentStatusDto, AdminPermissionsDto, AdminProductDto, AdminPromotionDto, AdminSettingDto, AdminShipmentAssignmentDto, AdminShipmentStatusDto, AdminUserStatusDto, MobileHomeProductSectionsDto, MobileHomeTopSellingDto, ReorderHomeOfferPostersDto, ReviewCertificateApplicationDto, ReviewKycDocumentDto, ReviewOrganizationDto, ReviewProductDto, ReviewReturnRequestDto, RetailerCreditLimitDto, SupplierPermissionsDto, UpdateHomeOfferPosterDto } from './admin.dto';
+import { CloudinaryService } from '../../common/cloudinary.service';
+import { imageUploadOptions } from '../../common/image-upload';
+import { AdminCatalogStatusDto, AdminListQueryDto, AdminNamedRecordDto, AdminNotificationDto, AdminOfferDto, AdminOrganizationsQueryDto, AdminOrderDeliveryAddressDto, AdminOrderStatusDto, AdminPaymentStatusDto, AdminPermissionsDto, AdminProductDto, AdminPromotionDto, AdminSettingDto, AdminShipmentAssignmentDto, AdminShipmentStatusDto, AdminUserStatusDto, CloudinaryImageUploadDto, DeleteCloudinaryImageDto, MobileHomeProductSectionsDto, MobileHomeTopSellingDto, ReorderHomeOfferPostersDto, ReviewCertificateApplicationDto, ReviewKycDocumentDto, ReviewOrganizationDto, ReviewProductDto, ReviewReturnRequestDto, RetailerCreditLimitDto, SupplierPermissionsDto, UpdateHomeOfferPosterDto } from './admin.dto';
 import { AdminService } from './admin.service';
 import { UpdateShopDetailsDto } from '../auth/shop-details.dto';
-
-const publicUploadsRoot = resolve(process.env.UPLOADS_DIR || join(process.cwd(), 'uploads'));
-const productImageBucket = 'product-images';
-
-function productImageStorageConfig() {
-  const supabaseUrl = process.env.SUPABASE_URL?.trim().replace(/\/+$/, '');
-  const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
-  if (!supabaseUrl || !secretKey) return null;
-  return { supabaseUrl, secretKey };
-}
-
-function encodedStoragePath(path: string) {
-  return path.split('/').map(encodeURIComponent).join('/');
-}
-
-async function uploadProductImageToStorage(file: { mimetype: string; buffer: Buffer }, extension: string) {
-  const objectPath = `products/${randomUUID()}${extension}`;
-  const config = productImageStorageConfig();
-  if (!config) {
-    const directory = join(publicUploadsRoot, 'products');
-    const filename = basename(objectPath);
-    try {
-      await mkdir(directory, { recursive: true });
-      await writeFile(join(directory, filename), file.buffer, { flag: 'wx' });
-      return `/uploads/products/${filename}`;
-    } catch {
-      throw new ServiceUnavailableException('Product image storage is unavailable; configure Supabase Storage or a writable UPLOADS_DIR');
-    }
-  }
-  const { supabaseUrl, secretKey } = config;
-  const response = await fetch(`${supabaseUrl}/storage/v1/object/${productImageBucket}/${encodedStoragePath(objectPath)}`, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${secretKey}`,
-      apikey: secretKey,
-      'content-type': file.mimetype,
-      'cache-control': 'max-age=3600',
-      'x-upsert': 'false',
-    },
-    body: new Uint8Array(file.buffer),
-  }).catch(() => {
-    throw new ServiceUnavailableException('Could not connect to Supabase Storage');
-  });
-  if (!response.ok) throw new ServiceUnavailableException(`Supabase Storage rejected the product image upload (${response.status})`);
-  return `${supabaseUrl}/storage/v1/object/public/${productImageBucket}/${encodedStoragePath(objectPath)}`;
-}
-
-async function uploadHomepageHeroBannerToStorage(file: { mimetype: string; buffer: Buffer }, extension: string) {
-  const objectPath = `home-hero-banners/${randomUUID()}${extension}`;
-  const config = productImageStorageConfig();
-  if (config) {
-    const { supabaseUrl, secretKey } = config;
-    const response = await fetch(`${supabaseUrl}/storage/v1/object/${productImageBucket}/${encodedStoragePath(objectPath)}`, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${secretKey}`,
-        apikey: secretKey,
-        'content-type': file.mimetype,
-        'cache-control': 'max-age=3600',
-        'x-upsert': 'false',
-      },
-      body: new Uint8Array(file.buffer),
-    }).catch(() => {
-      throw new ServiceUnavailableException('Could not connect to Supabase Storage');
-    });
-    if (!response.ok) throw new ServiceUnavailableException(`Supabase Storage rejected the homepage banner upload (${response.status})`);
-    return `${supabaseUrl}/storage/v1/object/public/${productImageBucket}/${encodedStoragePath(objectPath)}`;
-  }
-
-  const directory = join(publicUploadsRoot, 'home-hero-banners');
-  const filename = basename(objectPath);
-  try {
-    await mkdir(directory, { recursive: true });
-    await writeFile(join(directory, filename), file.buffer, { flag: 'wx' });
-    return `/uploads/${objectPath}`;
-  } catch {
-    throw new ServiceUnavailableException('Homepage banner storage is unavailable; configure Supabase Storage or a writable UPLOADS_DIR');
-  }
-}
 
 @ApiTags('admin')
 @ApiBearerAuth()
 @Roles('ADMIN', 'WAREHOUSE', 'DELIVERY', 'FINANCE', 'SUPPORT')
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly admin: AdminService) {}
+  constructor(private readonly admin: AdminService, private readonly cloudinary: CloudinaryService) {}
   @Get('access') access(@Req() req: AuthenticatedRequest) { return this.admin.adminAccess(req.user.sub); }
   @Get('overview') overview() { return this.admin.overview(); }
   @Get('organizations') organizations(@Query() query: AdminOrganizationsQueryDto) { return this.admin.organizations(query); }
@@ -119,23 +40,34 @@ export class AdminController {
   @Patch('products/:id/archive') archiveProduct(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.admin.archiveProduct(req.user.sub, id); }
   @Patch('offers/:id') updateOffer(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminOfferDto) { return this.admin.updateOffer(req.user.sub, id, dto); }
   @Patch('products/:id/review') reviewProduct(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: ReviewProductDto) { return this.admin.reviewProduct(req.user.sub, id, dto); }
-  @Post('products/image') @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype)) }))
+  @Post('products/image') @UseInterceptors(FileInterceptor('image', imageUploadOptions()))
   async uploadProductImage(@UploadedFile() file?: { originalname: string; mimetype: string; buffer: Buffer }) {
     if (!file) throw new BadRequestException('Choose a JPG, PNG, WebP, or AVIF image under 5 MB');
-    const extension = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif' } as Record<string, string>)[file.mimetype];
-    if (!extension) throw new BadRequestException('Unsupported image type');
-    return { imageUrl: await uploadProductImageToStorage(file, extension) };
+    const image = await this.cloudinary.uploadImage(file, 'agri-one/products');
+    return { imageUrl: image.secureUrl, publicId: image.publicId };
   }
-  @Post('products/images') @UseInterceptors(FilesInterceptor('images', 8, { limits: { files: 8, fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype)) }))
+  @Post('products/images') @UseInterceptors(FilesInterceptor('images', 8, imageUploadOptions(8)))
   async uploadProductImages(@UploadedFiles() files?: Array<{ originalname: string; mimetype: string; buffer: Buffer }>) {
     if (!files?.length) throw new BadRequestException('Choose up to 8 JPG, PNG, WebP, or AVIF images under 5 MB each');
-    const imageUrls: string[] = [];
-    for (const file of files) {
-      const extension = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif' } as Record<string, string>)[file.mimetype];
-      if (!extension) throw new BadRequestException('Unsupported image type');
-      imageUrls.push(await uploadProductImageToStorage(file, extension));
-    }
-    return { imageUrls };
+    const images = await this.cloudinary.uploadImages(files, 'agri-one/products');
+    return { imageUrls: images.map((image) => image.secureUrl), publicIds: images.map((image) => image.publicId), images: images.map((image) => ({ imageUrl: image.secureUrl, publicId: image.publicId })) };
+  }
+  @Post('media/images') @UseInterceptors(FileInterceptor('file', imageUploadOptions()))
+  async uploadMediaImage(@Body() dto: CloudinaryImageUploadDto, @UploadedFile() file?: { originalname: string; mimetype: string; buffer: Buffer }) {
+    if (!file) throw new BadRequestException('Choose an image under 5 MB');
+    const image = await this.cloudinary.uploadImage(file, `agri-one/${dto.folder}`);
+    return { secureUrl: image.secureUrl, imageUrl: image.secureUrl, publicId: image.publicId };
+  }
+  @Post('media/images/batch') @UseInterceptors(FilesInterceptor('files', 8, imageUploadOptions(8)))
+  async uploadMediaImages(@Body() dto: CloudinaryImageUploadDto, @UploadedFiles() files?: Array<{ originalname: string; mimetype: string; buffer: Buffer }>) {
+    if (!files?.length) throw new BadRequestException('Choose between one and eight images under 5 MB each');
+    const images = await this.cloudinary.uploadImages(files, `agri-one/${dto.folder}`);
+    return { images: images.map((image) => ({ secureUrl: image.secureUrl, imageUrl: image.secureUrl, publicId: image.publicId })) };
+  }
+  @Delete('media/images') async deleteMediaImage(@Body() dto: DeleteCloudinaryImageDto) {
+    if (await this.admin.isCloudinaryImageInUse(dto.publicId)) throw new ConflictException('Remove this image from its saved record before deleting it');
+    await this.cloudinary.deleteImage(dto.publicId);
+    return { publicId: dto.publicId, deleted: true };
   }
   @Get('users') users(@Query() query: AdminListQueryDto) { return this.admin.users(query); }
   @Get('users/:id') userAccountDetail(@Param('id') id: string) { return this.admin.userAccountDetail(id); }
@@ -145,24 +77,33 @@ export class AdminController {
   @Get('orders') orders(@Query() query: AdminListQueryDto) { return this.admin.orders(query); }
   @Patch('orders/:id/delivery-address') updateOrderDeliveryAddress(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminOrderDeliveryAddressDto) { return this.admin.updateOrderDeliveryAddress(req.user.sub, id, dto); }
   @Patch('orders/:id/status') setOrderStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminOrderStatusDto) { return this.admin.setOrderStatus(req.user.sub, id, dto); }
+  @Post('orders/:id/images') @UseInterceptors(FilesInterceptor('images', 8, imageUploadOptions(8)))
+  async uploadOrderImages(@Req() req: AuthenticatedRequest, @Param('id') id: string, @UploadedFiles() files?: Array<{ originalname: string; mimetype: string; buffer: Buffer }>) {
+    if (!files?.length) throw new BadRequestException('Choose one to eight order images under 5 MB each');
+    const images = await this.cloudinary.uploadImages(files, 'agri-one/orders');
+    try { return await this.admin.addOrderImages(req.user.sub, id, images); }
+    catch (error) { await Promise.allSettled(images.map((image) => this.cloudinary.deleteImage(image.publicId))); throw error; }
+  }
+  @Delete('orders/:id/images')
+  async deleteOrderImage(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: DeleteCloudinaryImageDto) {
+    const removed = await this.admin.removeOrderImage(req.user.sub, id, dto.publicId);
+    await this.cloudinary.deleteImage(removed.removedPublicId);
+    return { id, publicId: removed.removedPublicId, deleted: true };
+  }
   @Get('catalog-structure') catalogStructure() { return this.admin.organizationsListRecords(); }
   @Get('home-category-cards') homeCategoryCards() { return this.admin.homeCategoryCards(); }
   @Get('homepage/hero-banners') homepageHeroBanners() { return this.admin.homepageHeroBanners(); }
-  @Post('homepage/hero-banners/:id/image') @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype)) }))
+  @Post('homepage/hero-banners/:id/image') @UseInterceptors(FileInterceptor('image', imageUploadOptions()))
   async uploadHomepageHeroBannerImage(@Req() req: AuthenticatedRequest, @Param('id') id: string, @UploadedFile() file?: { originalname: string; mimetype: string; buffer: Buffer }) {
     if (!file) throw new BadRequestException('Choose a JPG, PNG, WebP, or AVIF image under 5 MB');
-    const extension = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif' } as Record<string, string>)[file.mimetype];
-    if (!extension) throw new BadRequestException('Unsupported image type');
-    const imageUrl = await uploadHomepageHeroBannerToStorage(file, extension);
+    const image = await this.cloudinary.uploadImage(file, 'agri-one/banners');
     try {
-      const previousImageUrl = (await this.admin.homepageHeroBanners()).find((banner) => banner.id === id)?.imageUrl;
-      const banners = await this.admin.saveHomepageHeroBannerImage(req.user.sub, id, imageUrl);
-      const prefix = '/uploads/home-hero-banners/';
-      if (previousImageUrl?.startsWith(prefix)) await unlink(join(publicUploadsRoot, 'home-hero-banners', basename(previousImageUrl))).catch(() => undefined);
+      const previous = (await this.admin.homepageHeroBanners()).find((banner) => banner.id === id);
+      const banners = await this.admin.saveHomepageHeroBannerImage(req.user.sub, id, image.secureUrl, image.publicId);
+      if (previous?.publicId) await this.cloudinary.deleteImage(previous.publicId).catch(() => undefined);
       return banners;
     } catch (error) {
-      const prefix = '/uploads/home-hero-banners/';
-      if (imageUrl.startsWith(prefix)) await unlink(join(publicUploadsRoot, 'home-hero-banners', basename(imageUrl))).catch(() => undefined);
+      await this.cloudinary.deleteImage(image.publicId).catch(() => undefined);
       throw error;
     }
   }
@@ -170,66 +111,64 @@ export class AdminController {
   async resetHomepageHeroBannerImage(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     const result = await this.admin.resetHomepageHeroBannerImage(req.user.sub, id);
     const prefix = '/uploads/home-hero-banners/';
-    const removedImageUrl = result.removedImageUrl;
-    if (removedImageUrl?.startsWith(prefix)) await unlink(join(publicUploadsRoot, 'home-hero-banners', basename(removedImageUrl))).catch(() => undefined);
+    if (result.removedPublicId) await this.cloudinary.deleteImage(result.removedPublicId).catch(() => undefined);
     return result.banners;
   }
   @Get('promotions/home-posters') mobileHomeOfferPosters() { return this.admin.homeOfferPosters(); }
-  @Post('promotions/home-posters') @UseInterceptors(FilesInterceptor('images', 10, { limits: { files: 10, fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, callback) => callback(['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype) ? null : new BadRequestException('Choose JPG, PNG, WebP, or AVIF posters'), ['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype)) }))
+  @Post('promotions/home-posters') @UseInterceptors(FilesInterceptor('images', 10, imageUploadOptions(10)))
   async uploadMobileHomeOfferPosters(@Req() req: AuthenticatedRequest, @UploadedFiles() files?: Array<{ originalname: string; mimetype: string; buffer: Buffer }>) {
     if (!files?.length) throw new BadRequestException('Choose at least one poster image under 5 MB');
-    const directory = join(publicUploadsRoot, 'home-offer-posters');
-    await mkdir(directory, { recursive: true });
+    const images = await this.cloudinary.uploadImages(files, 'agri-one/banners');
     const uploaded: HomeOfferPoster[] = [];
     try {
-      for (const file of files) {
-        const extension = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif' } as Record<string, string>)[file.mimetype];
-        const id = randomUUID();
-        const imageUrl = `/uploads/home-offer-posters/${id}${extension}`;
-        await writeFile(join(directory, `${id}${extension}`), file.buffer, { flag: 'wx' });
-        uploaded.push({ id, imageUrl, title: file.originalname.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').slice(0, 120) || 'Offer poster', startsAt: null, endsAt: null, isActive: true });
-      }
+      for (const [index, image] of images.entries()) uploaded.push({ id: randomUUID(), imageUrl: image.secureUrl, publicId: image.publicId, title: files[index]?.originalname.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').slice(0, 120) || 'Offer poster', startsAt: null, endsAt: null, isActive: true });
       return await this.admin.addHomeOfferPosters(req.user.sub, uploaded);
     } catch (error) {
-      await Promise.all(uploaded.map((poster) => unlink(join(directory, basename(poster.imageUrl))).catch(() => undefined)));
+      await Promise.allSettled(images.map((image) => this.cloudinary.deleteImage(image.publicId)));
       throw error;
     }
   }
   @Delete('promotions/home-posters/:id')
   async deleteMobileHomeOfferPoster(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     const removed = await this.admin.deleteHomeOfferPoster(req.user.sub, id);
-    const prefix = '/uploads/home-offer-posters/';
-    if (removed.imageUrl.startsWith(prefix)) await unlink(join(publicUploadsRoot, 'home-offer-posters', basename(removed.imageUrl))).catch(() => undefined);
+    if (removed.publicId) await this.cloudinary.deleteImage(removed.publicId).catch(() => undefined);
     return { id: removed.id };
   }
   @Patch('promotions/home-posters/:id') updateMobileHomeOfferPoster(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: UpdateHomeOfferPosterDto) { return this.admin.updateHomeOfferPoster(req.user.sub, id, dto); }
   @Post('promotions/home-posters/reorder') reorderMobileHomeOfferPosters(@Req() req: AuthenticatedRequest, @Body() dto: ReorderHomeOfferPostersDto) { return this.admin.reorderHomeOfferPosters(req.user.sub, dto); }
-  @Post('home-category-cards/:slug/image') @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype)) }))
+  @Post('home-category-cards/:slug/image') @UseInterceptors(FileInterceptor('image', imageUploadOptions()))
   async uploadHomeCategoryCardImage(@Req() req: AuthenticatedRequest, @Param('slug') slug: string, @UploadedFile() file?: { originalname: string; mimetype: string; buffer: Buffer }) {
     if (!(await this.admin.isActiveHomeCategory(slug))) throw new BadRequestException('Choose an active category for the homepage card');
     if (!file) throw new BadRequestException('Choose a JPG, PNG, WebP, or AVIF image under 5 MB');
-    const extension = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif' } as Record<string, string>)[file.mimetype];
-    if (!extension) throw new BadRequestException('Unsupported image type');
-    const directory = join(publicUploadsRoot, 'category-cards');
-    await mkdir(directory, { recursive: true });
-    const filename = `${slug}-${randomUUID()}${extension}`;
-    await writeFile(join(directory, filename), file.buffer, { flag: 'wx' });
-    return this.admin.saveHomeCategoryCardImage(req.user.sub, slug, `/uploads/category-cards/${filename}`);
+    const image = await this.cloudinary.uploadImage(file, 'agri-one/categories');
+    try {
+      const previous = await this.admin.homeCategoryCardPublicId(slug);
+      const saved = await this.admin.saveHomeCategoryCardImage(req.user.sub, slug, image.secureUrl, image.publicId);
+      if (previous && previous !== image.publicId) await this.cloudinary.deleteImage(previous).catch(() => undefined);
+      return saved;
+    } catch (error) {
+      await this.cloudinary.deleteImage(image.publicId).catch(() => undefined);
+      throw error;
+    }
+  }
+  @Post('categories/:id/image') @UseInterceptors(FileInterceptor('image', imageUploadOptions()))
+  async uploadCategoryImage(@Req() req: AuthenticatedRequest, @Param('id') id: string, @UploadedFile() file?: { originalname: string; mimetype: string; buffer: Buffer }) {
+    if (!file) throw new BadRequestException('Choose an image under 5 MB');
+    const image = await this.cloudinary.uploadImage(file, 'agri-one/categories');
+    try {
+      const saved = await this.admin.saveCategoryImage(req.user.sub, id, image.secureUrl, image.publicId);
+      return saved;
+    } catch (error) { await this.cloudinary.deleteImage(image.publicId).catch(() => undefined); throw error; }
   }
   @Post('categories') createCategory(@Req() req: AuthenticatedRequest, @Body() dto: AdminNamedRecordDto) { return this.admin.createCategory(req.user.sub, dto); }
   @Patch('categories/:id/status') setCategoryStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminCatalogStatusDto) { return this.admin.setCatalogStatus(req.user.sub, 'category', id, dto.isActive); }
   @Post('brands') createBrand(@Req() req: AuthenticatedRequest, @Body() dto: AdminNamedRecordDto) { return this.admin.createBrand(req.user.sub, dto); }
   @Patch('brands/:id') updateBrand(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminNamedRecordDto) { return this.admin.updateBrand(req.user.sub, id, dto); }
-  @Post('brands/image') @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, callback) => callback(null, ['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype)) }))
+  @Post('brands/image') @UseInterceptors(FileInterceptor('image', imageUploadOptions()))
   async uploadBrandImage(@UploadedFile() file?: { originalname: string; mimetype: string; buffer: Buffer }) {
     if (!file) throw new BadRequestException('Choose a JPG, PNG, WebP, or AVIF image under 5 MB');
-    const extension = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif' } as Record<string, string>)[file.mimetype];
-    if (!extension) throw new BadRequestException('Unsupported image type');
-    const directory = join(publicUploadsRoot, 'brands');
-    await mkdir(directory, { recursive: true });
-    const filename = `${randomUUID()}${extension}`;
-    await writeFile(join(directory, filename), file.buffer, { flag: 'wx' });
-    return { imageUrl: `/uploads/brands/${filename}` };
+    const image = await this.cloudinary.uploadImage(file, 'agri-one/categories');
+    return { imageUrl: image.secureUrl, publicId: image.publicId };
   }
   @Patch('brands/:id/status') setBrandStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminCatalogStatusDto) { return this.admin.setCatalogStatus(req.user.sub, 'brand', id, dto.isActive); }
   @Get('inventory') inventory() { return this.admin.inventory(); }

@@ -130,6 +130,8 @@ export function AdminControlPanel() {
   const [accountDetail, setAccountDetail] = useState<AccountDetail | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersTotal, setOrdersTotal] = useState(0);
+  const [ordersPageIndex, setOrdersPageIndex] = useState(1);
+  const [ordersRefreshSignal, setOrdersRefreshSignal] = useState(0);
   const [orderDateRange, setOrderDateRange] = useState({ from: "", to: "" });
   const [categories, setCategories] = useState<Named[]>([]);
   const [brands, setBrands] = useState<Named[]>([]);
@@ -181,43 +183,91 @@ export function AdminControlPanel() {
       const access = await api<{ isSuperAdmin: boolean; adminPermissions: string[] }>("/admin/access");
       setAdminAccess(access);
       const can = (permission: string) => access.isSuperAdmin || access.adminPermissions.includes(permission);
+      const hasTab = (...values: string[]) => values.includes(tab);
+      const isOverview = tab === "overview";
+      const isProductTab = hasTab("products", "product-catalog", "mobile-home", "offers", "marketing", "promotion-banners", "promotion-featured");
+      const isRetailerTab = tab === "retailers" || tab.startsWith("retailer-") || tab.startsWith("support-");
+      const isSupplierTab = hasTab("suppliers", "purchases", "report-purchases");
+      const needsAccounts = tab === "users" || isRetailerTab || isSupplierTab;
+      const isStaffTab = tab === "staff" || tab.startsWith("staff-") || tab === "delivery-staff" || tab.startsWith("delivery-");
+      const isCatalogTab = isProductTab || hasTab("catalog", "home-cards");
+      const isInventoryTab = hasTab("inventory", "inventory-history", "offers", "marketing", "promotion-featured", "report-inventory");
+      const isDeliveryTab = tab === "delivery" || tab.startsWith("delivery-");
+      const isFinanceTab = tab === "finance" || tab === "ledger" || tab.startsWith("report-finance") || hasTab("settings-gst", "settings-payments", "retailer-dues");
+      const isReportTab = tab === "reports" || tab.startsWith("report-");
+      const isNotificationTab = tab === "notifications" || tab.startsWith("notification-");
+      const isSettingsTab = tab === "settings" || tab.startsWith("settings-") || hasTab("settings-advanced", "backups", "home-cards", "mobile-home", "community-stats", "catalog");
+      const isPromotionTab = tab === "marketing" || tab.startsWith("promotion-");
+      const isPurchasingTab = tab === "purchases" || tab === "suppliers" || tab === "report-purchases";
+      const isActivityTab = tab === "activity" || tab.startsWith("activity-");
+      const isReturnsTab = tab === "returns" || tab.startsWith("return-");
+      const isSupportTab = tab === "support" || tab.startsWith("support-");
+      const isOrdersTab = tab === "orders" || tab.startsWith("orders-");
+      const isRetailerOrdersTab = hasTab("retailer-orders", "retailer-order-history");
       const [stats, productPage, retailerOrgs, supplierOrgs, userPage, orderPage, catalog, homeCards, heroBanners, offerPosters, inventoryRows, movementRows, deliveryRows, ledgerRows, reportData, notificationRows, settingRows, promotionRows, purchaseRows, financeRows, staffRows, activityPage, returnRows, businessData, errorRows, backupRows] = await Promise.all([
-        can("REPORTS") ? api<Record<string, number>>("/admin/overview") : Promise.resolve({} as Record<string, number>),
-        can("CATALOG") ? api<{ data: AdminProduct[] }>("/admin/products?pageSize=100") : Promise.resolve({ data: [] as AdminProduct[] }),
-        can("RETAILERS") ? api<{ data: Organization[] }>("/admin/organizations?page=1&type=RETAILER") : Promise.resolve({ data: [] as Organization[] }),
-        can("RETAILERS") ? api<{ data: Organization[] }>("/admin/organizations?page=1&type=SUPPLIER") : can("PURCHASING") ? api<{ data: Organization[] }>("/admin/purchases/suppliers") : Promise.resolve({ data: [] as Organization[] }),
-        can("USERS") ? api<{ data: Account[]; pagination: { totalPages: number } }>("/admin/users?pageSize=100") : Promise.resolve({ data: [] as Account[], pagination: { totalPages: 1 } }),
-        can("ORDERS") ? api<{ data: Order[]; pagination: { total: number } }>("/admin/orders?pageSize=100") : Promise.resolve({ data: [] as Order[], pagination: { total: 0 } }),
-        can("CATALOG") ? api<{ categories: Named[]; brands: Named[] }>("/admin/catalog-structure") : Promise.resolve({ categories: [] as Named[], brands: [] as Named[] }),
-        can("CATALOG") ? api<Record<string, string>>("/admin/home-category-cards") : Promise.resolve({}),
-        can("CATALOG") ? api<AdminHomepageHeroBanner[]>("/admin/homepage/hero-banners") : Promise.resolve([] as AdminHomepageHeroBanner[]),
-        can("CATALOG") ? api<HomeOfferPoster[]>("/admin/promotions/home-posters") : Promise.resolve([] as HomeOfferPoster[]),
-        can("INVENTORY") ? api<InventoryRecord[]>("/admin/inventory") : Promise.resolve([] as InventoryRecord[]),
-        can("INVENTORY") ? api<InventoryMovementRecord[]>("/admin/inventory/movements") : Promise.resolve([] as InventoryMovementRecord[]),
-        can("DELIVERY") ? api<DeliveryRecord[]>("/admin/deliveries") : Promise.resolve([] as DeliveryRecord[]),
-        can("FINANCE") ? api<LedgerRecord>("/admin/ledger") : Promise.resolve({ payments: [], walletTransactions: [] }),
-        can("REPORTS") ? api<AdminReports>("/admin/reports") : Promise.resolve({ orders: [], orderValues: { count: 0, revenue: 0 }, products: [], inventory: { offers: 0, unitsOnHand: 0, lowStockOffers: 0 }, users: [], paymentTotals: [], taxTotals: [] } as AdminReports),
-        can("NOTIFICATIONS") ? api<AdminNotification[]>("/admin/notifications") : Promise.resolve([] as AdminNotification[]),
-        can("SETTINGS") ? api<AdminSetting[]>("/admin/settings") : Promise.resolve([] as AdminSetting[]),
-        can("CATALOG") ? api<AdminPromotion[]>("/admin/promotions") : Promise.resolve([] as AdminPromotion[]),
-        can("PURCHASING") ? api<PurchaseOrder[]>("/admin/purchases") : Promise.resolve([] as PurchaseOrder[]),
-        can("FINANCE") ? api<FinanceData>("/admin/finance") : Promise.resolve(null as FinanceData | null),
-        can("STAFF") ? api<Account[]>("/admin/staff") : Promise.resolve([] as Account[]),
-        can("ACTIVITY") ? api<{ data: AuditRow[] }>("/admin/activity?pageSize=100") : Promise.resolve({ data: [] as AuditRow[] }),
-        can("ORDERS") ? api<ReturnRecord[]>("/admin/returns") : Promise.resolve([] as ReturnRecord[]),
-        can("REPORTS") ? api<BusinessDashboard>("/admin/business-dashboard") : Promise.resolve(null as BusinessDashboard | null),
-        can("ACTIVITY") ? api<ErrorRecord[]>("/admin/errors") : Promise.resolve([] as ErrorRecord[]),
-        can("SETTINGS") ? api<BackupRecord[]>("/admin/backups") : Promise.resolve([] as BackupRecord[]),
+        (isReportTab || isOverview) && can("REPORTS") ? api<Record<string, number>>("/admin/overview") : Promise.resolve({} as Record<string, number>),
+        (isProductTab || isOverview && can("REPORTS")) && can("CATALOG") ? api<{ data: AdminProduct[] }>(`/admin/products?pageSize=${isOverview ? 5 : 100}`) : Promise.resolve({ data: [] as AdminProduct[] }),
+        (isRetailerTab || isOverview) && can("RETAILERS") ? api<{ data: Organization[] }>("/admin/organizations?page=1&type=RETAILER") : Promise.resolve({ data: [] as Organization[] }),
+        (isSupplierTab || isOverview) && can("RETAILERS") ? api<{ data: Organization[] }>("/admin/organizations?page=1&type=SUPPLIER") : isSupplierTab && can("PURCHASING") ? api<{ data: Organization[] }>("/admin/purchases/suppliers") : Promise.resolve({ data: [] as Organization[] }),
+        needsAccounts && can("USERS") ? api<{ data: Account[]; pagination: { totalPages: number } }>("/admin/users?pageSize=100") : Promise.resolve({ data: [] as Account[], pagination: { totalPages: 1 } }),
+        (isOverview || isRetailerOrdersTab) && can("ORDERS") ? api<{ data: Order[]; pagination: { total: number } }>(`/admin/orders?page=1&pageSize=${isOverview ? 5 : 100}`) : Promise.resolve({ data: [] as Order[], pagination: { total: 0 } }),
+        isCatalogTab && can("CATALOG") ? api<{ categories: Named[]; brands: Named[] }>("/admin/catalog-structure") : Promise.resolve({ categories: [] as Named[], brands: [] as Named[] }),
+        hasTab("home-cards") && can("CATALOG") ? api<Record<string, string>>("/admin/home-category-cards") : Promise.resolve({}),
+        hasTab("home-cards") && can("CATALOG") ? api<AdminHomepageHeroBanner[]>("/admin/homepage/hero-banners") : Promise.resolve([] as AdminHomepageHeroBanner[]),
+        hasTab("offers", "marketing", "promotion-banners") && can("CATALOG") ? api<HomeOfferPoster[]>("/admin/promotions/home-posters") : Promise.resolve([] as HomeOfferPoster[]),
+        isInventoryTab && can("INVENTORY") ? api<InventoryRecord[]>("/admin/inventory") : Promise.resolve([] as InventoryRecord[]),
+        hasTab("inventory-history") && can("INVENTORY") ? api<InventoryMovementRecord[]>("/admin/inventory/movements") : Promise.resolve([] as InventoryMovementRecord[]),
+        isDeliveryTab && can("DELIVERY") ? api<DeliveryRecord[]>("/admin/deliveries") : Promise.resolve([] as DeliveryRecord[]),
+        isFinanceTab && can("FINANCE") ? api<LedgerRecord>("/admin/ledger") : Promise.resolve({ payments: [], walletTransactions: [] }),
+        isReportTab && can("REPORTS") ? api<AdminReports>("/admin/reports") : Promise.resolve({ orders: [], orderValues: { count: 0, revenue: 0 }, products: [], inventory: { offers: 0, unitsOnHand: 0, lowStockOffers: 0 }, users: [], paymentTotals: [], taxTotals: [] } as AdminReports),
+        isNotificationTab && can("NOTIFICATIONS") ? api<AdminNotification[]>("/admin/notifications") : Promise.resolve([] as AdminNotification[]),
+        isSettingsTab && can("SETTINGS") ? api<AdminSetting[]>("/admin/settings") : Promise.resolve([] as AdminSetting[]),
+        isPromotionTab && can("CATALOG") ? api<AdminPromotion[]>("/admin/promotions") : Promise.resolve([] as AdminPromotion[]),
+        isPurchasingTab && can("PURCHASING") ? api<PurchaseOrder[]>("/admin/purchases") : Promise.resolve([] as PurchaseOrder[]),
+        isFinanceTab && can("FINANCE") ? api<FinanceData>("/admin/finance") : Promise.resolve(null as FinanceData | null),
+        isStaffTab && can("STAFF") ? api<Account[]>("/admin/staff") : Promise.resolve([] as Account[]),
+        isActivityTab && can("ACTIVITY") ? api<{ data: AuditRow[] }>("/admin/activity?pageSize=100") : Promise.resolve({ data: [] as AuditRow[] }),
+        isReturnsTab && can("ORDERS") ? api<ReturnRecord[]>("/admin/returns") : Promise.resolve([] as ReturnRecord[]),
+        (isReportTab || isOverview) && can("REPORTS") ? api<BusinessDashboard>("/admin/business-dashboard") : Promise.resolve(null as BusinessDashboard | null),
+        isActivityTab && can("ACTIVITY") ? api<ErrorRecord[]>("/admin/errors") : Promise.resolve([] as ErrorRecord[]),
+        hasTab("backups", "settings-backup") && can("SETTINGS") ? api<BackupRecord[]>("/admin/backups") : Promise.resolve([] as BackupRecord[]),
       ]);
-      const accountPages = await Promise.all(Array.from({ length: Math.max(0, userPage.pagination.totalPages - 1) }, (_, index) => api<{ data: Account[] }>(`/admin/users?page=${index + 2}&pageSize=100`)));
-      setOverview(stats); setBusinessDashboard(businessData); setProducts(productPage.data); setOrganizations([...retailerOrgs.data, ...supplierOrgs.data]); setAccounts([ ...userPage.data, ...accountPages.flatMap((page) => page.data) ]); setOrders(orderPage.data); setOrdersTotal(orderPage.pagination.total); setCategories(catalog.categories); setBrands(catalog.brands); setHomeCategoryCards(homeCards); setHomeHeroBanners(heroBanners); setHomeOfferPosters(offerPosters); setInventory(inventoryRows); setInventoryMovements(movementRows); setDeliveries(deliveryRows); setLedger(ledgerRows); setReports(reportData); setNotifications(notificationRows); setSettings(settingRows); setPromotions(promotionRows); setPurchaseOrders(purchaseRows); setFinanceData(financeRows); setStaff(staffRows); setActivity(activityPage.data); setReturnRecords(returnRows); setErrorRecords(errorRows); setBackupRecords(backupRows);
-      setSupportTickets(await api<SupportTicket[]>("/support/admin/tickets").catch(() => []));
+      if (needsAccounts && can("USERS")) {
+        const accountPages = await Promise.all(Array.from({ length: Math.max(0, userPage.pagination.totalPages - 1) }, (_, index) => api<{ data: Account[] }>(`/admin/users?page=${index + 2}&pageSize=100`)));
+        setAccounts([ ...userPage.data, ...accountPages.flatMap((page) => page.data) ]);
+      }
+      if (isOverview && can("REPORTS")) { setOverview(stats); setProducts(productPage.data); setOrganizations([...retailerOrgs.data, ...supplierOrgs.data]); setOrders(orderPage.data); setOrdersTotal(orderPage.pagination.total); }
+      else {
+        if (isProductTab && can("CATALOG")) setProducts(productPage.data);
+        if (isRetailerTab && can("RETAILERS")) setOrganizations(retailerOrgs.data);
+        if (isSupplierTab) setOrganizations([...supplierOrgs.data]);
+      }
+      if (isRetailerOrdersTab && can("ORDERS")) { setOrders(orderPage.data); setOrdersTotal(orderPage.pagination.total); }
+      if (isCatalogTab && can("CATALOG")) { setCategories(catalog.categories); setBrands(catalog.brands); }
+      if (hasTab("home-cards")) { setHomeCategoryCards(homeCards); setHomeHeroBanners(heroBanners); }
+      if (hasTab("offers", "marketing", "promotion-banners")) setHomeOfferPosters(offerPosters);
+      if (isInventoryTab) setInventory(inventoryRows);
+      if (hasTab("inventory-history")) setInventoryMovements(movementRows);
+      if (isDeliveryTab) setDeliveries(deliveryRows);
+      if (isFinanceTab) { setLedger(ledgerRows); setFinanceData(financeRows); }
+      if (isReportTab) setReports(reportData);
+      if (isReportTab || isOverview) setBusinessDashboard(businessData);
+      if (isNotificationTab) setNotifications(notificationRows);
+      if (isSettingsTab) setSettings(settingRows);
+      if (isPromotionTab) setPromotions(promotionRows);
+      if (isPurchasingTab) setPurchaseOrders(purchaseRows);
+      if (isStaffTab) setStaff(staffRows);
+      if (isActivityTab) { setActivity(activityPage.data); setErrorRecords(errorRows); }
+      if (isReturnsTab) setReturnRecords(returnRows);
+      if (isOrdersTab) setOrdersRefreshSignal((current) => current + 1);
+      if (hasTab("backups", "settings-backup")) setBackupRecords(backupRows);
+      if (isSupportTab || isRetailerTab) setSupportTickets(await api<SupportTicket[]>("/support/admin/tickets").catch(() => []));
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Could not load admin data";
       setError(message);
       if (message.includes("401") || message.toLowerCase().includes("bearer") || message.toLowerCase().includes("expired")) setToken("");
     } finally { if (!silent) setLoading(false); }
-  }, [api, token]);
+  }, [api, tab, token]);
 
   useEffect(() => {
     const fragment = new URLSearchParams(window.location.hash.slice(1));
@@ -230,6 +280,7 @@ export function AdminControlPanel() {
     queueMicrotask(() => setToken(transferredToken ?? window.sessionStorage.getItem("agri-one-access-token") ?? ""));
   }, []);
   useEffect(() => { queueMicrotask(() => { if (token) void refresh(); else setLoading(false); }); }, [token, refresh]);
+  useEffect(() => { if (tab === "orders" || tab.startsWith("orders-")) setOrdersPageIndex(1); }, [tab]);
   useEffect(() => {
     if (!token) return;
     const sync = () => { if (document.visibilityState === "visible") void refresh(true); };
@@ -238,10 +289,19 @@ export function AdminControlPanel() {
     return () => { window.clearInterval(timer); window.removeEventListener("focus", sync); };
   }, [token, refresh]);
   useEffect(() => {
-    if (!token || loading || tab !== "orders" || !(adminAccess.isSuperAdmin || adminAccess.adminPermissions.includes("ORDERS"))) return;
+    if (!token || loading || !(tab === "orders" || tab.startsWith("orders-")) || !(adminAccess.isSuperAdmin || adminAccess.adminPermissions.includes("ORDERS"))) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      const params = new URLSearchParams({ pageSize: "100" });
+      const params = new URLSearchParams({ page: String(ordersPageIndex), pageSize: "25" });
+      const statuses: Record<string, string> = {
+        "orders-new": "PLACED",
+        "orders-pending": "PLACED,PARTIALLY_ACCEPTED",
+        "orders-confirmed": "ACCEPTED,PARTIALLY_DISPATCHED",
+        "orders-out-delivery": "DISPATCHED",
+        "orders-delivered": "DELIVERED",
+        "orders-cancelled": "CANCELLED,PARTIALLY_CANCELLED,REJECTED",
+      };
+      if (statuses[tab]) params.set("status", statuses[tab]);
       if (search.trim()) params.set("search", search.trim());
       if (orderDateRange.from) params.set("fromDate", orderDateRange.from);
       if (orderDateRange.to) params.set("toDate", orderDateRange.to);
@@ -250,7 +310,7 @@ export function AdminControlPanel() {
         .catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not load orders"); });
     }, 250);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [adminAccess, api, loading, orderDateRange, search, tab, token]);
+  }, [adminAccess, api, busy, loading, orderDateRange, ordersPageIndex, ordersRefreshSignal, search, tab, token]);
 
   const showNotice = (message: string) => { setNotice(message); window.setTimeout(() => setNotice(""), 2600); };
   const run = async (action: () => Promise<void>, success: string): Promise<boolean> => {
@@ -310,14 +370,15 @@ export function AdminControlPanel() {
     event.preventDefault(); setBusy(true); setError("");
     try {
       if (!form.images.length && !imageFiles.length) throw new Error("Upload at least one product photo before saving");
+      const first = form.variants[0];
+      if (!first || form.variants.some((variant) => !variant.packSize.trim() || !variant.unit.trim() || !variant.sellerSku.trim() || variant.price === "" || Number(variant.stockOnHand) < 0)) throw new Error("Add a pack size, unit, price, product code and stock for every size");
       let images = [...form.images];
       if (imageFiles.length) {
         const upload = new FormData(); imageFiles.forEach((file) => upload.append("images", file));
         const result = await api<{ imageUrls: string[] }>("/admin/products/images", { method: "POST", body: upload });
+        if (!Array.isArray(result.imageUrls) || result.imageUrls.length !== imageFiles.length || result.imageUrls.some((url) => !url.startsWith("https://"))) throw new Error("Image upload did not finish. Please try again.");
         images = [...images, ...result.imageUrls];
       }
-      const first = form.variants[0];
-      if (!first || form.variants.some((variant) => !variant.packSize.trim() || !variant.unit.trim() || !variant.sellerSku.trim() || variant.price === "" || Number(variant.stockOnHand) < 0)) throw new Error("Add a pack size, unit, price, product code and stock for every size");
       const body = { ...form, images, imageUrl: images[0] ?? "", packSize: first.packSize.trim(), unit: first.unit.trim(), sellerSku: first.sellerSku.trim(), price: Number(first.price), mrp: Number(first.price), minimumOrderQuantity: Number(first.minimumOrderQuantity), stockOnHand: Number(first.stockOnHand), variants: form.variants.map((variant) => ({ ...variant, imageUrl: variant.imageUrl.startsWith("__pending_") ? images[form.images.length + Number(variant.imageUrl.slice("__pending_".length))] ?? images[0] : variant.imageUrl || images[0], piecesPerCase: variant.piecesPerCase ? Number(variant.piecesPerCase) : null, packSize: variant.packSize.trim(), unit: variant.unit.trim(), sellerSku: variant.sellerSku.trim(), price: Number(variant.price), mrp: Number(variant.price), minimumOrderQuantity: Number(variant.minimumOrderQuantity), stockOnHand: Number(variant.stockOnHand) })), batchNumber: form.batchNumber.trim() || undefined, expiresAt: form.expiresAt || undefined, brandId: form.brandId || null, taxRate: Number(form.taxRate) };
       await api(editing ? `/admin/products/${editing.id}` : "/admin/products", { method: editing ? "PATCH" : "POST", body: JSON.stringify(body) });
       setShowProductForm(false); setImageFiles([]); showNotice(editing ? "Product updated" : "Product added to catalogue"); await refresh();
@@ -448,7 +509,7 @@ export function AdminControlPanel() {
 
   if (!token) return <div className="admin-auth-screen"><div><span className="admin-auth-icon"><BrandMark className="admin-auth-mark"/></span><h1>Admin sign-in required</h1><p>Sign in with an administrator account to manage the Agri-One marketplace.</p>{error && <p className="admin-error">{error}</p>}<Link className="agri-primary-button" href="/login?next=%2Fadmin">Go to Admin Login</Link></div></div>;
 
-  return <div className={`admin-console${tab === "orders" ? " admin-console-orders" : ""}${tab === "retailers" ? " admin-console-retailers" : ""}`}>
+  return <div className={`admin-console${tab === "orders" || tab.startsWith("orders-") ? " admin-console-orders" : ""}${tab === "retailers" ? " admin-console-retailers" : ""}`}>
     {mobileMenuOpen && <button type="button" className="admin-mobile-menu-backdrop" aria-label="Close admin menu" onClick={() => setMobileMenuOpen(false)}/>}<aside className={`admin-sidebar${mobileMenuOpen ? " is-mobile-open" : ""}`} onClick={(event) => { if ((event.target as HTMLElement).closest(".admin-subnav button") || !(event.target as HTMLElement).closest("[data-nav-parent]")) setMobileMenuOpen(false); }}><Link href="/" className="admin-brand"><BrandMark className="admin-brand-mark"/><b>Agri-One<small>Platform Admin</small></b></Link><div className="admin-mobile-drawer-heading"><div><span>ADMIN WORKSPACE</span><b>Your modules</b><small>{mobileMenuCount} sections enabled for your account</small></div><button type="button" aria-label="Close admin menu" onClick={() => setMobileMenuOpen(false)}>{String.fromCharCode(10005)}</button></div><nav aria-label="Admin sections">{navGroups.map((group) => { const items = visibleNav.filter((item) => group.ids.includes(item.id)); return items.length ? <div className="admin-nav-group" key={group.label}><span className="admin-nav-group-label">{group.label}</span>{items.map((item) => { const childItems = legacyNav.filter((entry) => entry.parent === item.id && canAccess(entry.permission)); return <div className="admin-nav-item" key={item.id}><button className={activeGroup === item.id || expandedNavGroup === item.id ? "is-active" : ""} aria-current={tab === item.id ? "page" : undefined} aria-expanded={item.id === "finance" || childItems.length ? expandedNavGroup === item.id : undefined} data-nav-parent={item.id === "finance" || childItems.length ? "true" : undefined} onClick={() => { setExpandedNavGroup(item.id === "finance" || childItems.length ? (expandedNavGroup === item.id ? null : item.id) : null); if (item.id !== "reports") setTab(item.id === "purchases" && !canAccess("PURCHASING") ? "suppliers" : item.id === "products" && !canAccess("CATALOG") ? "inventory" : item.id === "settings" && !canAccess("SETTINGS") ? "catalog" : item.id === "staff" && !canAccess("STAFF") ? "users" : item.id); if (item.id === "finance") setFinanceSection("overview"); setSearch(""); }}><span aria-hidden="true">{item.icon}</span>{item.label}{item.id === "products" && overview.pendingProducts > 0 && <i>{overview.pendingProducts}</i>}{childItems.length > 0 && <small className="admin-nav-expand-indicator" aria-hidden="true">{expandedNavGroup === item.id ? String.fromCharCode(8963) : String.fromCharCode(8964)}</small>}</button>{expandedNavGroup === item.id && item.id === "finance" && <div className="admin-subnav finance-sidebar-subnav" aria-label="Finance sections">{financeSections.map((entry) => <button type="button" key={entry.id} className={tab === "finance" && financeSection === entry.id ? "is-active" : ""} aria-current={tab === "finance" && financeSection === entry.id ? "page" : undefined} onClick={() => { setTab("finance"); setExpandedNavGroup("finance"); setFinanceSection(entry.id); setSearch(""); }}><span aria-hidden="true">{entry.icon}</span>{entry.label}</button>)}{childItems.map((entry) => <button type="button" key={entry.id} className={tab === entry.id ? "is-active" : ""} aria-current={tab === entry.id ? "page" : undefined} onClick={() => { setTab(entry.id); setExpandedNavGroup(entry.parent); setSearch(""); }}>{entry.label}</button>)}</div>}{expandedNavGroup === item.id && item.id === "settings" && childItems.length > 0 && <div className="admin-subnav finance-sidebar-subnav settings-sidebar-subnav" aria-label="Settings sections">{childItems.map((entry) => <button type="button" key={entry.id} className={tab === entry.id ? "is-active" : ""} aria-current={tab === entry.id ? "page" : undefined} onClick={() => { setTab(entry.id); setExpandedNavGroup(entry.parent); setSearch(""); }}><span aria-hidden="true">{entry.id === "catalog" ? "\u25EB" : entry.id === "home-cards" ? "\u25A3" : entry.id === "mobile-home" ? "\u2302" : entry.id === "settings-advanced" ? "\u2699" : "\u25A4"}</span>{entry.label}</button>)}</div>}{expandedNavGroup === item.id && item.id !== "finance" && item.id !== "settings" && childItems.length > 0 && <div className="admin-subnav admin-nested-nav" aria-label={group.label + " sections"}>{childItems.map((entry) => <button type="button" key={entry.id} className={tab === entry.id ? "is-active" : ""} aria-current={tab === entry.id ? "page" : undefined} onClick={() => { setTab(entry.id); setExpandedNavGroup(entry.parent); setSearch(""); }}>{entry.label}</button>)}</div>}</div>; })}</div> : null; })}</nav><div className="admin-side-bottom"><span className="admin-avatar">AO</span><div><b>Administrator</b><small>{adminAccess.isSuperAdmin ? "Super admin" : "Scoped admin access"}</small></div><button className="admin-signout" onClick={() => { const mobileAppSession = Boolean(window.sessionStorage.getItem("agri-one-app-auth-bootstrap")); window.sessionStorage.removeItem("agri-one-access-token"); window.sessionStorage.removeItem("agri-one-app-auth-bootstrap"); setToken(""); if (mobileAppSession) { const message = JSON.stringify({ type: "agri-one-admin-logout" }); const nativeBridge = (window as Window & { ReactNativeWebView?: { postMessage: (value: string) => void } }).ReactNativeWebView; if (nativeBridge) { nativeBridge.postMessage(message); return; } if (window.parent !== window) { window.parent.postMessage({ type: "agri-one-admin-logout" }, "*"); return; } router.replace("/login?agriOneMobileLogout=1"); return; } router.push("/login"); }}>Sign out</button></div></aside>
     <main className="admin-main"><header className="admin-topbar"><button type="button" className="admin-mobile-menu-toggle" aria-expanded={mobileMenuOpen} aria-label={mobileMenuOpen ? "Close menu" : "Open menu"} onClick={() => setMobileMenuOpen((open) => !open)}><span aria-hidden="true">{String.fromCharCode(9776)}</span><span>Menu</span></button><div><span>Admin / {activeNavGroup} /</span> {tabLabel}</div><div><span className="admin-live-dot"/><span className="admin-live-label">Live</span><button type="button" className="admin-topbar-refresh" aria-label="Refresh admin data" onClick={() => void refresh()}>{String.fromCharCode(8635)} Refresh</button></div></header><div className="admin-page">
       <div className="admin-page-heading" data-tab={tab}><div><span className="admin-eyebrow">AGRI-ONE CONTROL CENTER</span><h1>{tab === "overview" ? "Marketplace overview" : tabLabel}</h1><p>{tab === "overview" ? "Manage the entire marketplace from one place." : tab === "finance" && financeSection === "overview" ? "Balances, outstanding dues and key activity from your finance records." : tab === "finance" ? `Manage ${tabLabel.toLowerCase()} in one place.` : tab === "activity" ? "Track platform changes, review before-and-after details, and monitor API errors." : tab === "settings" ? "Set retailer contact details and the business profile used on invoices." : tab === "settings-advanced" ? "Review and manage backend configuration keys." : tab === "backups" ? "Create private database backups and review previous backup jobs." : `Review and manage ${tabLabel.toLowerCase()} across the platform.`}</p></div>{tab === "products" && <button className="admin-primary" onClick={() => openNewProduct()}>+ Add Product</button>}</div>
@@ -460,7 +521,7 @@ export function AdminControlPanel() {
       {!loading && (tab === "retailers" || tab.startsWith("retailer-")) && <div className="admin-retailer-workspace" data-view={retailerWorkspaceView}><RetailersPanel organizations={retailerWorkspaceOrganizations} accounts={accounts.filter((item) => item.role === "RETAILER")} orders={orders} retailerDues={financeData?.retailerDues ?? []} supportTickets={supportTickets} search={search} onSearch={setSearch} onVerify={verifyOrganization} onCreditLimit={setRetailerCreditLimit} onAccountStatus={setAccountStatus} onOpenAccount={openAccount} onOpenSupport={() => setTab("support")} canViewFinance={canAccess("FINANCE")} canViewOrders={canAccess("ORDERS")} busy={busy} view={retailerWorkspaceView as Tab}/></div>}
       {!loading && tab === "suppliers" && <OrganizationsPanel organizations={filteredOrgs} accounts={accounts.filter((item) => item.role === "SUPPLIER")} search={search} onSearch={setSearch} onVerify={verifyOrganization} onAccountStatus={setAccountStatus} onSupplierPermissions={setSupplierPermissions} canAssignPermissions={adminAccess.isSuperAdmin} busy={busy}/>}
       {!loading && tab === "users" && <AllAccountsPanel accounts={filteredAccounts} search={search} onSearch={setSearch} onAccountStatus={setAccountStatus} onAdminPermissions={setAdminPermissions} onSupplierPermissions={setSupplierPermissions} canAssignPermissions={adminAccess.isSuperAdmin} onOpenAccount={openAccount} busy={busy}/>}
-      {!loading && (tab === "orders" || tab.startsWith("orders-")) && <OrdersWorkspace view={tab} orders={orders} total={ordersTotal} search={search} onSearch={setSearch} fromDate={orderDateRange.from} toDate={orderDateRange.to} onDateRangeChange={setOrderDateRange} onStatus={setOrderStatus} onReturnStatus={reviewOrderReturn} onSaveDeliveryAddress={saveOrderDeliveryAddress} busy={busy}/>}
+      {!loading && (tab === "orders" || tab.startsWith("orders-")) && <OrdersWorkspace view={tab} orders={orders} total={ordersTotal} page={ordersPageIndex} onPageChange={setOrdersPageIndex} search={search} onSearch={(value) => { setSearch(value); setOrdersPageIndex(1); }} fromDate={orderDateRange.from} toDate={orderDateRange.to} onDateRangeChange={(range) => { setOrderDateRange(range); setOrdersPageIndex(1); }} onStatus={setOrderStatus} onReturnStatus={reviewOrderReturn} onSaveDeliveryAddress={saveOrderDeliveryAddress} busy={busy}/>}
       {!loading && tab === "purchases" && <PurchasesPanel orders={purchaseOrders} suppliers={organizations.filter((item) => item.type === "SUPPLIER" && item.verificationStatus === "APPROVED")} products={products.filter((item) => item.status === "APPROVED")} busy={busy} onCreate={createPurchaseOrder} onApprove={approvePurchaseOrder} onReceive={receivePurchaseOrder}/>}
       {!loading && pageTab === "finance" && financeData && <FinancePanel section={pageFinanceSection} data={financeData} busy={busy} onCreateAccount={createCashAccount} onSetAccountStatus={setCashAccountStatus} onTransfer={transferCashBetweenAccounts} onCollect={collectRetailerPayment} onPaySupplier={paySupplier} onRefund={refundRetailerReceipt} onExpense={postExpense}/>}
       {!loading && (tab === "returns" || tab.startsWith("return-")) && <ReturnsPanel view={tab} returns={returnRecords} busy={busy} onReview={reviewOrderReturn}/>}
@@ -959,21 +1020,13 @@ function OrganizationsPanel({ organizations, accounts, search, onSearch, onVerif
   </>;
 }
 
-function OrdersWorkspace({ view, orders, total, search, onSearch, fromDate, toDate, onDateRangeChange, onStatus, onReturnStatus, onSaveDeliveryAddress, busy }: { view: string; orders: Order[]; total: number; search: string; onSearch: (value: string) => void; fromDate: string; toDate: string; onDateRangeChange: (range: { from: string; to: string }) => void; onStatus: (id: string, status: string) => void; onReturnStatus: (orderNumber: string, returnId: string, status: string) => void; onSaveDeliveryAddress: (id: string, value: OrderDeliveryUpdate) => void; busy: boolean }) {
+function OrdersWorkspace({ view, orders, total, page, onPageChange, search, onSearch, fromDate, toDate, onDateRangeChange, onStatus, onReturnStatus, onSaveDeliveryAddress, busy }: { view: string; orders: Order[]; total: number; page: number; onPageChange: (page: number) => void; search: string; onSearch: (value: string) => void; fromDate: string; toDate: string; onDateRangeChange: (range: { from: string; to: string }) => void; onStatus: (id: string, status: string) => void; onReturnStatus: (orderNumber: string, returnId: string, status: string) => void; onSaveDeliveryAddress: (id: string, value: OrderDeliveryUpdate) => void; busy: boolean }) {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [copiedConfirmationCode, setCopiedConfirmationCode] = useState<string | null>(null);
   const [copyErrorCode, setCopyErrorCode] = useState<string | null>(null);
   const fromDateInput = useRef<HTMLInputElement>(null);
   const toDateInput = useRef<HTMLInputElement>(null);
-  const visibleOrders = orders.filter((order) => {
-    if (view === "orders-new") return order.status === "PLACED";
-    if (view === "orders-pending") return order.status === "PLACED" || order.status === "PARTIALLY_ACCEPTED";
-    if (view === "orders-confirmed") return order.status === "ACCEPTED" || order.status === "PARTIALLY_DISPATCHED";
-    if (view === "orders-out-delivery") return order.status === "DISPATCHED";
-    if (view === "orders-delivered") return order.status === "DELIVERED";
-    if (view === "orders-cancelled") return ["CANCELLED", "PARTIALLY_CANCELLED", "REJECTED"].includes(order.status);
-    return true;
-  });
+  const visibleOrders = orders;
   const selectedOrder = visibleOrders.find((order) => order.id === selectedOrderId) ?? null;
   const openDatePicker = (input: HTMLInputElement | null) => {
     if (!input) return;
@@ -1008,7 +1061,7 @@ function OrdersWorkspace({ view, orders, total, search, onSearch, fromDate, toDa
       window.setTimeout(() => setCopyErrorCode((current) => current === code ? null : current), 2200);
     }
   };
-  return <><section className="admin-panel"><div className="admin-orders-filters"><label className="admin-orders-date"><span>From</span><span className="admin-orders-date-field"><input ref={fromDateInput} type="date" aria-label="Orders from date" value={fromDate} max={toDate || undefined} onChange={(event) => onDateRangeChange({ from: event.target.value, to: toDate })}/><button type="button" aria-label="Open from date picker" onClick={() => openDatePicker(fromDateInput.current)}>▦</button></span></label><label className="admin-orders-date"><span>To</span><span className="admin-orders-date-field"><input ref={toDateInput} type="date" aria-label="Orders to date" value={toDate} min={fromDate || undefined} onChange={(event) => onDateRangeChange({ from: fromDate, to: event.target.value })}/><button type="button" aria-label="Open to date picker" onClick={() => openDatePicker(toDateInput.current)}>▦</button></span></label><label className="admin-orders-search"><span aria-hidden="true">⌕</span><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search order number, 5-digit code or retailer…" aria-label="Search orders"/></label>{(fromDate || toDate || search) && <button className="admin-orders-clear" onClick={() => { onDateRangeChange({ from: "", to: "" }); onSearch(""); }}>Clear</button>}<span className="admin-orders-count">{view === "orders" || view === "orders-all" ? `${total} orders` : `${visibleOrders.length} of ${total} orders`}</span></div><div className="admin-table-scroll"><table><thead><tr><th>Order</th><th>Retailer</th><th>Fulfillment</th><th>Delivery</th><th>Total / COD</th><th>Status</th><th>Returns</th></tr></thead><tbody>{visibleOrders.map((order) => <tr key={order.id}><td><button className="admin-order-open" onClick={() => setSelectedOrderId(order.id)}>{order.orderNumber}</button><button type="button" className="admin-order-confirmation" disabled={!order.confirmationCode} aria-label={`Copy app code ${order.confirmationCode ?? "unavailable"}`} title="Copy app confirmation code" onClick={() => void copyConfirmationCode(order.confirmationCode)}><span>App code · {order.confirmationCode ?? "—"}</span><span className="admin-order-copy-state">{copyErrorCode === order.confirmationCode ? "Copy failed" : copiedConfirmationCode === order.confirmationCode ? "Copied ✓" : "Copy"}</span></button><small className="admin-table-sub">{new Date(order.createdAt).toLocaleDateString()}</small></td><td>{order.retailer.name}</td><td>{order.fulfillments.flatMap((item) => item.lines).reduce((count, line) => count + line.quantity, 0)} items · {order.fulfillments.length} {order.fulfillments.length === 1 ? "supplier" : "suppliers"}</td><td>{order.deliveryName}<small className="admin-table-sub">{order.deliveryDistrict} · {order.deliveryPinCode}</small></td><td><b>{formatRupees(Number(order.total))}</b><small className={`admin-table-sub admin-order-payment admin-payment-${(order.payments?.[0]?.status ?? "unspecified").toLowerCase().replaceAll("_", "-")}`}>{order.paymentMethod ?? "Payment unspecified"} · {order.payments?.[0]?.status ?? "—"}</small></td><td><select className={`admin-status-select admin-order-status-${order.status.toLowerCase().replaceAll("_", "-")}`} value={order.status} disabled={busy || (order.status !== "PLACED" && order.status !== "PARTIALLY_ACCEPTED")} onChange={(event) => onStatus(order.id, event.target.value)}>{[order.status, ...(order.status === "PLACED" || order.status === "PARTIALLY_ACCEPTED" ? ["ACCEPTED", "CANCELLED", "REJECTED"] : [])].map((status) => <option key={status}>{status}</option>)}</select></td><td>{order.returnRequests?.map((request) => <div key={request.id} className={`admin-order-return admin-return-${request.status.toLowerCase().replaceAll("_", "-")}`}><b>{request.status}</b><small className="admin-table-sub">{request.reason}</small>{["REQUESTED", "APPROVED"].includes(request.status) && <div className="admin-actions">{request.status === "REQUESTED" && <><button className="admin-approve" disabled={busy} onClick={() => onReturnStatus(order.orderNumber, request.id, "APPROVED")}>Approve</button><button className="admin-danger" disabled={busy} onClick={() => onReturnStatus(order.orderNumber, request.id, "REJECTED")}>Reject</button></>}{request.status === "APPROVED" && <button className="admin-approve" disabled={busy} onClick={() => onReturnStatus(order.orderNumber, request.id, "COMPLETED")}>Complete return</button>}</div>}</div>) ?? "—"}</td></tr>)}</tbody></table>{!visibleOrders.length && <Empty>No orders match the selected status, dates or search.</Empty>}</div></section>{selectedOrder && <OrderDetailsModal key={`${selectedOrder.id}-${selectedOrder.updatedAt}`} order={selectedOrder} busy={busy} onClose={() => setSelectedOrderId(null)} onStatus={onStatus} onReturnStatus={onReturnStatus} onSaveDeliveryAddress={onSaveDeliveryAddress}/>}</>;
+  return <><section className="admin-panel"><div className="admin-orders-filters"><label className="admin-orders-date"><span>From</span><span className="admin-orders-date-field"><input ref={fromDateInput} type="date" aria-label="Orders from date" value={fromDate} max={toDate || undefined} onChange={(event) => onDateRangeChange({ from: event.target.value, to: toDate })}/><button type="button" aria-label="Open from date picker" onClick={() => openDatePicker(fromDateInput.current)}>▦</button></span></label><label className="admin-orders-date"><span>To</span><span className="admin-orders-date-field"><input ref={toDateInput} type="date" aria-label="Orders to date" value={toDate} min={fromDate || undefined} onChange={(event) => onDateRangeChange({ from: fromDate, to: event.target.value })}/><button type="button" aria-label="Open to date picker" onClick={() => openDatePicker(toDateInput.current)}>▦</button></span></label><label className="admin-orders-search"><span aria-hidden="true">⌕</span><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search order number, 5-digit code or retailer…" aria-label="Search orders"/></label>{(fromDate || toDate || search) && <button className="admin-orders-clear" onClick={() => { onDateRangeChange({ from: "", to: "" }); onSearch(""); }}>Clear</button>}<span className="admin-orders-count">{total} matching orders</span></div><div className="admin-table-scroll"><table><thead><tr><th>Order</th><th>Retailer</th><th>Fulfillment</th><th>Delivery</th><th>Total / COD</th><th>Status</th><th>Returns</th></tr></thead><tbody>{visibleOrders.map((order) => <tr key={order.id}><td><button className="admin-order-open" onClick={() => setSelectedOrderId(order.id)}>{order.orderNumber}</button><button type="button" className="admin-order-confirmation" disabled={!order.confirmationCode} aria-label={`Copy app code ${order.confirmationCode ?? "unavailable"}`} title="Copy app confirmation code" onClick={() => void copyConfirmationCode(order.confirmationCode)}><span>App code · {order.confirmationCode ?? "—"}</span><span className="admin-order-copy-state">{copyErrorCode === order.confirmationCode ? "Copy failed" : copiedConfirmationCode === order.confirmationCode ? "Copied ✓" : "Copy"}</span></button><small className="admin-table-sub">{new Date(order.createdAt).toLocaleDateString()}</small></td><td>{order.retailer.name}</td><td>{order.fulfillments.flatMap((item) => item.lines).reduce((count, line) => count + line.quantity, 0)} items · {order.fulfillments.length} {order.fulfillments.length === 1 ? "supplier" : "suppliers"}</td><td>{order.deliveryName}<small className="admin-table-sub">{order.deliveryDistrict} · {order.deliveryPinCode}</small></td><td><b>{formatRupees(Number(order.total))}</b><small className={`admin-table-sub admin-order-payment admin-payment-${(order.payments?.[0]?.status ?? "unspecified").toLowerCase().replaceAll("_", "-")}`}>{order.paymentMethod ?? "Payment unspecified"} · {order.payments?.[0]?.status ?? "—"}</small></td><td><select className={`admin-status-select admin-order-status-${order.status.toLowerCase().replaceAll("_", "-")}`} value={order.status} disabled={busy || (order.status !== "PLACED" && order.status !== "PARTIALLY_ACCEPTED")} onChange={(event) => onStatus(order.id, event.target.value)}>{[order.status, ...(order.status === "PLACED" || order.status === "PARTIALLY_ACCEPTED" ? ["ACCEPTED", "CANCELLED", "REJECTED"] : [])].map((status) => <option key={status}>{status}</option>)}</select></td><td>{order.returnRequests?.map((request) => <div key={request.id} className={`admin-order-return admin-return-${request.status.toLowerCase().replaceAll("_", "-")}`}><b>{request.status}</b><small className="admin-table-sub">{request.reason}</small>{["REQUESTED", "APPROVED"].includes(request.status) && <div className="admin-actions">{request.status === "REQUESTED" && <><button className="admin-approve" disabled={busy} onClick={() => onReturnStatus(order.orderNumber, request.id, "APPROVED")}>Approve</button><button className="admin-danger" disabled={busy} onClick={() => onReturnStatus(order.orderNumber, request.id, "REJECTED")}>Reject</button></>}{request.status === "APPROVED" && <button className="admin-approve" disabled={busy} onClick={() => onReturnStatus(order.orderNumber, request.id, "COMPLETED")}>Complete return</button>}</div>}</div>) ?? "—"}</td></tr>)}</tbody></table>{!visibleOrders.length && <Empty>No orders match the selected status, dates or search.</Empty>}</div><div className="admin-orders-pagination"><span>Showing {total === 0 ? 0 : (page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total}</span><div><button type="button" disabled={page <= 1 || busy} onClick={() => onPageChange(page - 1)}>← Previous</button><b>Page {page} of {Math.max(1, Math.ceil(total / 25))}</b><button type="button" disabled={page >= Math.ceil(total / 25) || busy} onClick={() => onPageChange(page + 1)}>Next →</button></div></div></section>{selectedOrder && <OrderDetailsModal key={`${selectedOrder.id}-${selectedOrder.updatedAt}`} order={selectedOrder} busy={busy} onClose={() => setSelectedOrderId(null)} onStatus={onStatus} onReturnStatus={onReturnStatus} onSaveDeliveryAddress={onSaveDeliveryAddress}/>}</>;
 }
 
 function OrderDetailsModal({ order, busy, onClose, onStatus, onReturnStatus, onSaveDeliveryAddress }: { order: Order; busy: boolean; onClose: () => void; onStatus: (id: string, status: string) => void; onReturnStatus: (orderNumber: string, returnId: string, status: string) => void; onSaveDeliveryAddress: (id: string, value: OrderDeliveryUpdate) => void }) {
@@ -1230,7 +1283,10 @@ function ProductEditor({ form, setForm, categories, brands, editing, imageFiles,
     </section>
   </div>;
 }
-function ProductThumb({ image, name }: { image: string | null; name: string }) { return <span className="admin-product-thumb">{image ? <Image src={`${API_ORIGIN()}${image}`} alt="" fill unoptimized/> : <b>{name.slice(0, 1)}</b>}</span>; }
+function ProductThumb({ image, name }: { image: string | null; name: string }) {
+  const source = image ? (image.startsWith("http://") || image.startsWith("https://") ? image : `${API_ORIGIN()}${image}`) : "";
+  return <span className="admin-product-thumb">{source ? <Image src={source} alt="" fill unoptimized/> : <b>{name.slice(0, 1)}</b>}</span>;
+}
 function StockAdjustmentEditor({ busy, onSave }: { busy: boolean; onSave: (value: { quantityDelta: number; reason: string; batchNumber?: string; expiresAt?: string }) => void }) {
   const [quantityDelta, setQuantityDelta] = useState("1");
   const [reason, setReason] = useState("");
