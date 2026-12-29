@@ -37,6 +37,25 @@ const catalogCacheTtlMs = 20_000;
 const catalogResponseCache = new Map<string, { expiresAt: number; value: unknown }>();
 const catalogRequestsInFlight = new Map<string, Promise<unknown>>();
 
+/** Ask Cloudinary for a browser-friendly, correctly sized image variant. */
+export function optimizeCloudinaryImage(url: string, width: number): string {
+  try {
+    const imageUrl = new URL(url);
+    if (imageUrl.hostname !== "res.cloudinary.com") return url;
+    const uploadMarker = "/image/upload/";
+    const uploadIndex = imageUrl.pathname.indexOf(uploadMarker);
+    if (uploadIndex < 0) return url;
+
+    const transformation = `f_auto,q_auto,c_limit,w_${width}`;
+    const pathAfterUpload = imageUrl.pathname.slice(uploadIndex + uploadMarker.length);
+    if (pathAfterUpload.startsWith(`${transformation}/`)) return url;
+    imageUrl.pathname = `${imageUrl.pathname.slice(0, uploadIndex + uploadMarker.length)}${transformation}/${pathAfterUpload}`;
+    return imageUrl.toString();
+  } catch {
+    return url;
+  }
+}
+
 async function cachedCatalogRequest<T>(key: string, signal: AbortSignal, load: () => Promise<T>): Promise<T> {
   const cacheKey = `${getApiBase()}${key}`;
   const cached = catalogResponseCache.get(cacheKey);
@@ -77,7 +96,8 @@ export function toMarketplaceProduct(record: CatalogRecord): MarketplaceProduct 
   const price = Number(offer?.price ?? 0);
   const mrp = Number(offer?.mrp ?? price);
   const media = categoryMedia[record.category.slug] ?? categoryMedia.equipment;
-  const imageUrls = (record.images?.length ? record.images : record.imageUrl ? [record.imageUrl] : []).map((url) => url.startsWith("http") ? url : `${getApiOrigin()}${url}`);
+  const imageUrls = (record.images?.length ? record.images : record.imageUrl ? [record.imageUrl] : []).map((url) =>
+    optimizeCloudinaryImage(url.startsWith("http") ? url : `${getApiOrigin()}${url}`, 800));
 
   return {
     id: record.id,

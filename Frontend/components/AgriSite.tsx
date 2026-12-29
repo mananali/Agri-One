@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { marketplaceCategories, formatRupees, type MarketplaceProduct } from "@/lib/agri-data";
-import { fetchCatalogBrands, fetchCatalogCategories, fetchCatalogHomeOfferPosters, fetchCatalogHomepageHeroBannerOverrides, fetchCatalogHomeProductSections, fetchCatalogHomeTopSelling, fetchCatalogProduct, fetchCatalogProducts, fetchCatalogPromotions, toMarketplaceProduct, type CatalogBrand, type CatalogCategory, type CatalogHomeOfferPoster, type CatalogHomepageHeroBannerOverride, type CatalogHomeProductSections, type CatalogHomeTopSelling, type CatalogOffer, type CatalogRecord, type CatalogPromotion } from "@/lib/catalog-api";
+import { fetchCatalogBrands, fetchCatalogCategories, fetchCatalogHomeOfferPosters, fetchCatalogHomepageHeroBannerOverrides, fetchCatalogHomeProductSections, fetchCatalogHomeTopSelling, fetchCatalogProduct, fetchCatalogProducts, fetchCatalogPromotions, optimizeCloudinaryImage, toMarketplaceProduct, type CatalogBrand, type CatalogCategory, type CatalogHomeOfferPoster, type CatalogHomepageHeroBannerOverride, type CatalogHomeProductSections, type CatalogHomeTopSelling, type CatalogOffer, type CatalogRecord, type CatalogPromotion } from "@/lib/catalog-api";
 import { BrandMark } from "@/components/BrandMark";
 import { AuthForm } from "@/components/AuthForm";
 import { getApiBase, getApiOrigin } from "@/lib/api-base";
@@ -272,7 +272,7 @@ export function AgriSite({ children }: { children: React.ReactNode }) {
 export function ProductArt({ product, compact = false }: { product: MarketplaceProduct; compact?: boolean }) {
   if (product.image) {
     return <div className={`agri-product-art has-photo art-${product.tone} ${product.imageFit === "cover" ? "photo-cover" : "photo-contain"} ${compact ? "is-compact" : ""}`}>
-      <Image className="agri-product-photo" src={product.image} alt={product.imageAlt || product.name} fill sizes={compact ? "72px" : "(max-width: 760px) 45vw, 260px"} unoptimized={product.image.startsWith("http")} />
+      <Image className="agri-product-photo" src={product.image} alt={product.imageAlt || product.name} fill sizes={compact ? "72px" : "(max-width: 760px) 45vw, 400px"} loading="lazy" decoding="async" unoptimized={product.image.startsWith("http")} />
     </div>;
   }
   return <div className={`agri-product-art art-${product.art} art-${product.tone} ${compact ? "is-compact" : ""}`} aria-label={`${product.name} product illustration`}>
