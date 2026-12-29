@@ -186,7 +186,7 @@ export async function fetchCatalogProducts(options: {
 }): Promise<MarketplaceProduct[]> {
   // Keep the first response light so the visible product cards can render sooner.
   // Remaining pages are fetched concurrently and streamed through onProgress.
-  const params = new URLSearchParams({ pageSize: "24" });
+  const params = new URLSearchParams({ pageSize: "20" });
   if (options.category) params.set("category", options.category);
   if (options.search?.trim()) params.set("search", options.search.trim());
   const requestPage = async (page: number) => {

@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { marketplaceCategories, formatRupees, type MarketplaceProduct } from "@/lib/agri-data";
-import { fetchCatalogBrands, fetchCatalogCategories, fetchCatalogHomeOfferPosters, fetchCatalogHomepageHeroBannerOverrides, fetchCatalogHomeProductSections, fetchCatalogHomeTopSelling, fetchCatalogProduct, fetchCatalogProducts, fetchCatalogPromotions, optimizeCloudinaryImage, toMarketplaceProduct, type CatalogBrand, type CatalogCategory, type CatalogHomeOfferPoster, type CatalogHomepageHeroBannerOverride, type CatalogHomeProductSections, type CatalogHomeTopSelling, type CatalogOffer, type CatalogRecord, type CatalogPromotion } from "@/lib/catalog-api";
+import { fetchCatalogBrands, fetchCatalogCategories, fetchCatalogHomeOfferPosters, fetchCatalogHomepageHeroBannerOverrides, fetchCatalogHomeProductSections, fetchCatalogHomeTopSelling, fetchCatalogProduct, fetchCatalogProducts, fetchCatalogPromotions, toMarketplaceProduct, type CatalogBrand, type CatalogCategory, type CatalogHomeOfferPoster, type CatalogHomepageHeroBannerOverride, type CatalogHomeProductSections, type CatalogHomeTopSelling, type CatalogOffer, type CatalogRecord, type CatalogPromotion } from "@/lib/catalog-api";
 import { BrandMark } from "@/components/BrandMark";
 import { AuthForm } from "@/components/AuthForm";
 import { getApiBase, getApiOrigin } from "@/lib/api-base";

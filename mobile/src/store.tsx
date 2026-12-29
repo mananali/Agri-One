@@ -204,7 +204,7 @@ export function AppStore({ children }: { children: ReactNode }) {
       setCatalogError("");
       try {
         const [firstPage, categoryList, promotionList] = await Promise.all([
-          apiRequest<{ data: Product[]; pagination?: { totalPages: number } }>("/catalog/products?page=1&pageSize=100"),
+          apiRequest<{ data: Product[]; pagination?: { totalPages: number } }>("/catalog/products?page=1&pageSize=20"),
           apiRequest<StoreValue["categories"]>("/catalog/categories"),
           apiRequest<Promotion[]>("/catalog/promotions"),
         ]);
@@ -217,7 +217,7 @@ export function AppStore({ children }: { children: ReactNode }) {
         void AsyncStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ products: firstPage.data, categories: liveCategories, promotions: promotionList } satisfies CachedCatalog)).catch(() => undefined);
 
         const totalPages = Math.max(1, firstPage.pagination?.totalPages ?? 1);
-        const laterPages = await Promise.all(Array.from({ length: totalPages - 1 }, (_, index) => apiRequest<{ data: Product[] }>(`/catalog/products?page=${index + 2}&pageSize=100`)));
+        const laterPages = await Promise.all(Array.from({ length: totalPages - 1 }, (_, index) => apiRequest<{ data: Product[] }>(`/catalog/products?page=${index + 2}&pageSize=20`)));
         const liveProducts = [firstPage, ...laterPages].flatMap(page => page.data);
         setProducts(liveProducts);
         setCart(previous => previous.flatMap(line => {
