@@ -57,7 +57,22 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-      - run: npm ci
+      - name: Print Expo Node/npm versions and install dependencies
+        shell: bash
+        run: |
+          echo "Node.js version after setup-node:"
+          node --version
+          echo "npm version after setup-node:"
+          npm --version
+          echo "Node.js version immediately before npm ci:"
+          node --version
+          echo "npm version immediately before npm ci:"
+          npm --version
+          set +e
+          npm ci 2>&1 | tee "$RUNNER_TEMP/agri-one-expo-npm-ci.log"
+          npm_ci_exit_code=${PIPESTATUS[0]}
+          echo "npm ci exit code: ${npm_ci_exit_code}"
+          exit "${npm_ci_exit_code}"
       - run: npx tsc --noEmit --incremental false
       - run: npx expo export --platform web --output-dir /tmp/agri-one-expo-web
         env:
