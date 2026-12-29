@@ -17,6 +17,18 @@ export class RedisRestCacheService {
 
   get enabled() { return this.isConfigured(); }
 
+  async ping(): Promise<boolean> {
+    if (!this.isConfigured()) return false;
+    try {
+      const result = await this.command(['PING']);
+      this.hasWarnedUnavailable = false;
+      return result === 'PONG';
+    } catch (error) {
+      this.warnUnavailable(error);
+      return false;
+    }
+  }
+
   async get<T>(key: string): Promise<T | null> {
     if (!this.isConfigured()) return null;
     try {
@@ -40,6 +52,12 @@ export class RedisRestCacheService {
       await this.command(['SET', key, JSON.stringify(value), 'EX', ttlSeconds]);
       this.hasWarnedUnavailable = false;
     } catch (error) { this.warnUnavailable(error); }
+  }
+
+  async delete(key: string): Promise<void> {
+    if (!this.isConfigured()) return;
+    try { await this.command(['DEL', key]); }
+    catch (error) { this.warnUnavailable(error); }
   }
 
   async invalidateCatalog(): Promise<void> {

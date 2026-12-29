@@ -1,5 +1,5 @@
 import { Injectable, Logger, type CallHandler, type ExecutionContext, type NestInterceptor } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { createHash } from 'node:crypto';
 import { from, mergeMap, of, type Observable } from 'rxjs';
 import { RedisRestCacheService } from './redis-rest-cache.service';
@@ -12,6 +12,7 @@ export class CatalogCacheInterceptor implements NestInterceptor {
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context.switchToHttp().getRequest<Request>();
+    const response = context.switchToHttp().getResponse<Response>();
     const routePath = request.route?.path;
     const route = typeof routePath === 'string'
       ? `${request.baseUrl}${routePath}`.replace(/\/{2,}/g, '/')
@@ -20,11 +21,15 @@ export class CatalogCacheInterceptor implements NestInterceptor {
     if (request.method === 'GET') {
       const ttlSeconds = this.catalogTtl(route, request);
       if (ttlSeconds) {
+        response.setHeader('X-Agri-Cache', this.cache.enabled ? 'MISS' : 'BYPASS');
         const searchParams = [...new URLSearchParams(request.originalUrl.split('?')[1] ?? '').entries()].sort(([a], [b]) => a.localeCompare(b));
         const fingerprint = createHash('sha256').update(JSON.stringify([route, searchParams])).digest('hex');
         const key = `agri-one:v1:catalog:${this.cacheKind(route)}:${fingerprint}`;
         return from(this.cache.get<unknown>(key)).pipe(mergeMap((cached) => {
-          if (cached !== null) return of(cached);
+          if (cached !== null) {
+            response.setHeader('X-Agri-Cache', 'HIT');
+            return of(cached);
+          }
           return next.handle().pipe(mergeMap(async (value: unknown) => {
             await this.cache.set(key, value, ttlSeconds);
             return value;
