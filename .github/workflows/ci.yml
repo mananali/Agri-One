@@ -23,7 +23,8 @@ jobs:
       - run: npx tsc --noEmit --incremental false
       - run: npm run build
         env:
-          NEXT_PUBLIC_API_URL: https://api.example.invalid/api/v1
+          NEXT_PUBLIC_API_URL: https://agri-one-5mrb.onrender.com/api/v1
+          AGRI_ONE_ALLOW_CATALOG_BUILD_FALLBACK: "1"
 
   backend:
     runs-on: ubuntu-latest
@@ -41,9 +42,9 @@ jobs:
       - run: npx prisma generate
         env:
           DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=public
-      - run: npm run lint
-      - run: npm run typecheck
+      - run: npm run check
       - run: npm run build
+      - run: npm run test:cache
 
   expo:
     runs-on: ubuntu-latest
@@ -76,7 +77,7 @@ jobs:
       - run: npx tsc --noEmit --incremental false
       - run: npx expo export --platform web --output-dir /tmp/agri-one-expo-web
         env:
-          EXPO_PUBLIC_API_URL: https://api.example.invalid/api/v1
+          EXPO_PUBLIC_API_URL: https://agri-one-5mrb.onrender.com/api/v1
           EXPO_PUBLIC_ADMIN_URL: https://admin.example.invalid/admin
 
   containers:
@@ -92,4 +93,4 @@ jobs:
       - name: Build API image
         run: docker build --tag agri-one-api-ci ./Backend
       - name: Build website image
-        run: docker build --tag agri-one-web-ci --build-arg NEXT_PUBLIC_API_URL=https://admin.example.invalid/api/v1 ./Frontend
+        run: docker build --tag agri-one-web-ci --build-arg NEXT_PUBLIC_API_URL=https://agri-one-5mrb.onrender.com/api/v1 ./Frontend

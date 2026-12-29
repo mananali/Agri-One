@@ -16,6 +16,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const plugins = [
     ...(config.plugins ?? []),
     "expo-font",
+    "expo-image",
     "expo-sharing",
     "expo-status-bar",
     "expo-web-browser",

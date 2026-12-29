@@ -57,9 +57,20 @@ export class ApiRequestError extends Error {
 }
 
 const apiCacheTtl = 8_000;
+const apiCacheMaxEntries = 120;
 const apiResponseCache = new Map<string, { expiresAt: number; value: unknown }>();
 const apiRequestsInFlight = new Map<string, Promise<unknown>>();
 let apiMutationVersion = 0;
+
+export function clearApiCache(token?: string | null) {
+  apiMutationVersion += 1;
+  if (!token) {
+    apiResponseCache.clear();
+    return;
+  }
+  const userPrefix = API_BASE + ":" + token + ":";
+  for (const key of apiResponseCache.keys()) if (key.startsWith(userPrefix)) apiResponseCache.delete(key);
+}
 
 export type User = { id: string; name: string; email: string; username?: string | null; phone: string | null; phoneVerified?: boolean; profilePhotoUrl?: string | null; role: "RETAILER" | "SUPPLIER" | "ADMIN" | "WAREHOUSE" | "DELIVERY" | "FINANCE" | "SUPPORT" };
 export type Organization = { id: string; name: string; type: "RETAILER" | "SUPPLIER"; businessEntityType?: "PROPRIETOR" | "PRIVATE_LIMITED" | "PARTNERSHIP" | null; verificationStatus: string; email?: string | null; phone?: string | null } | null;
@@ -185,6 +196,11 @@ export async function apiRequest<T>(path: string, token?: string | null, init: R
   }
     if (isRead && mutationVersion === apiMutationVersion) {
       apiResponseCache.set(cacheKey, { expiresAt: Date.now() + apiCacheTtl, value: payload });
+      while (apiResponseCache.size > apiCacheMaxEntries) {
+        const oldestKey = apiResponseCache.keys().next().value;
+        if (!oldestKey) break;
+        apiResponseCache.delete(oldestKey);
+      }
     }
     return payload as T;
   })();

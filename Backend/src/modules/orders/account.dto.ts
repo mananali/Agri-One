@@ -1,4 +1,4 @@
-import { IsOptional, IsPhoneNumber, IsString, Length, Matches, MaxLength } from 'class-validator';
+import { IsOptional, IsPhoneNumber, IsString, Length, Matches } from 'class-validator';
 
 export class DeliveryAddressDto {
   @IsString() @Length(2, 120)

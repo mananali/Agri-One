@@ -1,5 +1,13 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { ProductsListingPage } from "@/components/AgriSite";
+import { ProductGridSkeleton } from "@/components/MarketplaceSkeleton";
+import { getCachedCatalogProducts } from "@/lib/server-catalog";
+
+export const metadata: Metadata = {
+  title: "Agricultural Products | Agri-One",
+  description: "Browse live agricultural products, compare pack sizes and find trusted farm supplies from Agri-One.",
+};
 
 type ProductsPageProps = {
   searchParams: Promise<{ category?: string; search?: string }>;
@@ -7,10 +15,12 @@ type ProductsPageProps = {
 
 async function ProductResults({ searchParams }: ProductsPageProps) {
   const params = await searchParams;
+  const initialProducts = await getCachedCatalogProducts(params.category, params.search);
   return (
     <ProductsListingPage
       initialCategory={params.category}
       initialSearch={params.search}
+      initialProducts={initialProducts}
     />
   );
 }
@@ -27,6 +37,7 @@ export default function Page({ searchParams }: ProductsPageProps) {
               <p>Premium quality agricultural products for every farm</p>
             </div>
           </div>
+          <ProductGridSkeleton />
         </main>
       }
     >

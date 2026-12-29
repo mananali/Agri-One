@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./agri.css";
 import "./responsive.css";
+import "./phase6.css";
+import { QueryProvider } from "@/components/QueryProvider";
 
 export const metadata: Metadata = {
   title: "Agri-One | Smart Farming Solutions",
@@ -12,7 +14,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body><QueryProvider>{children}</QueryProvider></body>
     </html>
   );
 }

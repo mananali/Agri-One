@@ -33,9 +33,29 @@ type CatalogResponse = {
   pagination?: { total: number; totalPages: number };
 };
 
-const catalogCacheTtlMs = 20_000;
-const catalogResponseCache = new Map<string, { expiresAt: number; value: unknown }>();
-const catalogRequestsInFlight = new Map<string, Promise<unknown>>();
+export class CatalogApiUnavailableError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "CatalogApiUnavailableError";
+  }
+}
+
+async function requestCatalog(url: string, init: RequestInit): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch (error) {
+    if (error instanceof TypeError || (error instanceof Error && ["AbortError", "TimeoutError"].includes(error.name))) {
+      throw new CatalogApiUnavailableError("The catalogue API could not be reached.", { cause: error });
+    }
+    throw error;
+  }
+
+  if ([502, 503, 504].includes(response.status)) {
+    throw new CatalogApiUnavailableError(`The catalogue API is temporarily unavailable (${response.status}).`);
+  }
+  return response;
+}
 
 /** Ask Cloudinary for a browser-friendly, correctly sized image variant. */
 export function optimizeCloudinaryImage(url: string, width: number): string {
@@ -54,31 +74,6 @@ export function optimizeCloudinaryImage(url: string, width: number): string {
   } catch {
     return url;
   }
-}
-
-async function cachedCatalogRequest<T>(key: string, signal: AbortSignal, load: () => Promise<T>): Promise<T> {
-  const cacheKey = `${getApiBase()}${key}`;
-  const cached = catalogResponseCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached.value as T;
-  if (cached) catalogResponseCache.delete(cacheKey);
-  const pending = catalogRequestsInFlight.get(cacheKey);
-  if (pending) return pending as Promise<T>;
-
-  const request = load().then((value) => {
-    if (!signal.aborted) {
-      if (catalogResponseCache.size >= 80) {
-        for (const [oldKey, entry] of catalogResponseCache) {
-          if (entry.expiresAt <= Date.now() || catalogResponseCache.size >= 60) catalogResponseCache.delete(oldKey);
-        }
-      }
-      catalogResponseCache.set(cacheKey, { expiresAt: Date.now() + catalogCacheTtlMs, value });
-    }
-    return value;
-  }).finally(() => {
-    if (catalogRequestsInFlight.get(cacheKey) === request) catalogRequestsInFlight.delete(cacheKey);
-  });
-  catalogRequestsInFlight.set(cacheKey, request);
-  return request;
 }
 
 const categoryMedia: Record<string, Pick<MarketplaceProduct, "art" | "tone" | "image" | "imageAlt" | "imageFit">> = {
@@ -131,17 +126,19 @@ export type CatalogHomeProductSections = Record<"pesticides" | "equipment" | "fe
 export type CatalogHomeTopSelling = { enabled: boolean; title: string; subtitle: string; products: MarketplaceProduct[] };
 
 async function fetchJson<T>(path: string, signal: AbortSignal): Promise<T> {
-  return cachedCatalogRequest(path, signal, async () => {
-    const response = await fetch(`${getApiBase()}${path}`, { signal, cache: "no-store" });
-    if (!response.ok) throw new Error(`Request failed (${response.status})`);
-    return response.json() as Promise<T>;
-  });
+  const response = await requestCatalog(`${getApiBase()}${path}`, { signal, cache: "no-store" });
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  return response.json() as Promise<T>;
 }
 
 export async function fetchCatalogCategories(signal: AbortSignal): Promise<CatalogCategory[]> {
   const categories = await fetchJson<CatalogCategory[]>("/catalog/categories", signal);
   if (!Array.isArray(categories)) throw new Error("Category response is invalid");
   return categories;
+}
+
+export async function fetchCatalogHomeCategoryImages(signal: AbortSignal): Promise<Record<string, string>> {
+  return fetchJson<Record<string, string>>("/catalog/home-category-cards", signal);
 }
 
 export async function fetchCatalogPromotions(signal: AbortSignal): Promise<CatalogPromotion[]> {
@@ -192,11 +189,9 @@ export async function fetchCatalogProducts(options: {
   const requestPage = async (page: number) => {
     const pageParams = new URLSearchParams(params);
     pageParams.set("page", String(page));
-    return cachedCatalogRequest(`/catalog/products?${pageParams}`, options.signal, async () => {
-      const response = await fetch(`${getApiBase()}/catalog/products?${pageParams}`, { signal: options.signal, cache: "no-store" });
-      if (!response.ok) throw new Error(`Catalogue request failed (${response.status})`);
-      return response.json() as Promise<CatalogResponse>;
-    });
+    const response = await requestCatalog(`${getApiBase()}/catalog/products?${pageParams}`, { signal: options.signal, cache: "no-store" });
+    if (!response.ok) throw new Error(`Catalogue request failed (${response.status})`);
+    return response.json() as Promise<CatalogResponse>;
   };
 
   const payload = await requestPage(1);

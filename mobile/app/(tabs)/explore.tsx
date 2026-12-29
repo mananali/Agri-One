@@ -1,12 +1,14 @@
 import { AgriText as Text, AgriTextInput as TextInput } from "../../components/AgriText";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, FlatList, Image, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Easing, FlatList, Image, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { ProductCard } from "../../components/ProductCard";
 import { useAppStore } from "../../src/store";
 import { colors } from "../../src/theme";
+import { useCatalogProductsQuery } from "../../src/catalog-query";
+import { ProductGridSkeleton } from "../../components/ProductGridSkeleton";
 
 const homeCategoryPatterns: Record<string, RegExp> = {
   seeds: /seed/i,
@@ -30,6 +32,7 @@ export default function ProductsScreen() {
   const { products, cart, loadCatalog } = useAppStore();
   const params = useLocalSearchParams<{ category?: string }>();
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState(typeof params.category === "string" ? params.category : "");
   const [hoveredCategory, setHoveredCategory] = useState<string | null>(null);
   const compactHeaderRef = useRef(false);
@@ -37,15 +40,31 @@ export default function ProductsScreen() {
   const topBarOpacity = topBarHeight.interpolate({ inputRange: [0, 68], outputRange: [0, 1], extrapolate: "clamp" });
   useFocusEffect(useCallback(() => { void loadCatalog(true); }, [loadCatalog]));
   useEffect(() => { if (typeof params.category === "string") setSelectedCategory(params.category); }, [params.category]);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const productsQuery = useCatalogProductsQuery({
+    category: selectedCategory,
+    search: debouncedSearch,
+    initialProducts: !selectedCategory && !debouncedSearch ? products : undefined,
+  });
+  const queriedProducts = useMemo(() => productsQuery.data?.pages.flatMap(page => page.data) ?? [], [productsQuery.data]);
+  const sourceProducts = queriedProducts.length || productsQuery.isSuccess ? queriedProducts : products;
 
   const visible = useMemo(() => {
     const searchWords = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return products.filter(product => {
+    return sourceProducts.filter(product => {
       const productText = `${product.name} ${product.brand?.name ?? ""} ${product.category.name}`.toLowerCase();
       return (!selectedCategory || matchesHomeCategory(product.category, selectedCategory)) && searchWords.every(word => productText.includes(word));
     });
-  }, [products, selectedCategory, search]);
+  }, [sourceProducts, selectedCategory, search]);
   const cartCount = useMemo(() => cart.reduce((sum, line) => sum + line.quantity, 0), [cart]);
+  const renderProduct = useCallback(({ item }: { item: (typeof visible)[number] }) => <ProductCard product={item} />, []);
+  const loadNextPage = useCallback(() => {
+    if (productsQuery.hasNextPage && !productsQuery.isFetchingNextPage) void productsQuery.fetchNextPage();
+  }, [productsQuery.fetchNextPage, productsQuery.hasNextPage, productsQuery.isFetchingNextPage]);
 
   const fixedHeader = <View style={styles.stickyHeader}>
     <Animated.View style={[styles.topBar, { height: topBarHeight, opacity: topBarOpacity }]}>
@@ -82,13 +101,13 @@ export default function ProductsScreen() {
 
   </View>;
 
-  const resultHeader = <View style={styles.resultRow}>
+  const resultHeader = useMemo(() => <View style={styles.resultRow}>
       <Text style={styles.result}>{visible.length} {visible.length === 1 ? "product" : "products"}</Text>
       <Pressable accessibilityRole="button" onPress={() => router.push("/brands")} style={({ pressed }) => [styles.brandsLink, pressed && styles.pressed]}>
         <Text style={styles.brands}>Browse brands</Text>
         <SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} size={13} tintColor={colors.green} />
       </Pressable>
-    </View>
+    </View>, [visible.length]);
 
   return <SafeAreaView style={styles.safe} edges={["top"]}>
     {fixedHeader}
@@ -105,12 +124,19 @@ export default function ProductsScreen() {
       scrollEventThrottle={16}
       data={visible}
       keyExtractor={item => item.id}
+      initialNumToRender={8}
+      maxToRenderPerBatch={8}
+      windowSize={7}
+      removeClippedSubviews={Platform.OS === "android"}
+      onEndReached={loadNextPage}
+      onEndReachedThreshold={0.55}
       numColumns={2}
       columnWrapperStyle={styles.productRow}
       contentContainerStyle={styles.list}
       ListHeaderComponent={resultHeader}
-      renderItem={({ item }) => <ProductCard product={item} />}
-      ListEmptyComponent={<View style={styles.empty}>
+      renderItem={renderProduct}
+      ListFooterComponent={productsQuery.isFetchingNextPage ? <ProductGridSkeleton count={2}/> : undefined}
+      ListEmptyComponent={productsQuery.isPending ? <ProductGridSkeleton/> : <View style={styles.empty}>
         <Text style={styles.emptyTitle}>No matching products</Text>
         <Text style={styles.emptySubtitle}>Try another search or category.</Text>
         <Pressable onPress={() => { setSearch(""); setSelectedCategory(""); }} style={styles.resetFilters}>

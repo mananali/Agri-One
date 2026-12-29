@@ -114,7 +114,7 @@ function homeProductSectionsFrom(value?: Record<string, unknown>): HomeProductSe
 
 export function AdminControlPanel() {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTabState] = useState<Tab>("overview");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [expandedNavGroup, setExpandedNavGroup] = useState<Tab | null>(null);
   const [financeSection, setFinanceSection] = useState<FinanceSection>("overview");
@@ -131,6 +131,10 @@ export function AdminControlPanel() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersTotal, setOrdersTotal] = useState(0);
   const [ordersPageIndex, setOrdersPageIndex] = useState(1);
+  const setTab = (nextTab: Tab) => {
+    setTabState(nextTab);
+    if (nextTab === "orders" || nextTab.startsWith("orders-")) setOrdersPageIndex(1);
+  };
   const [ordersRefreshSignal, setOrdersRefreshSignal] = useState(0);
   const [orderDateRange, setOrderDateRange] = useState({ from: "", to: "" });
   const [categories, setCategories] = useState<Named[]>([]);
@@ -281,7 +285,6 @@ export function AdminControlPanel() {
     queueMicrotask(() => setToken(transferredToken ?? window.sessionStorage.getItem("agri-one-access-token") ?? ""));
   }, []);
   useEffect(() => { queueMicrotask(() => { if (token) void refresh(); else setLoading(false); }); }, [token, refresh]);
-  useEffect(() => { if (tab === "orders" || tab.startsWith("orders-")) setOrdersPageIndex(1); }, [tab]);
   useEffect(() => {
     if (!token) return;
     const sync = () => { if (document.visibilityState === "visible") void refresh(true); };
@@ -522,7 +525,7 @@ export function AdminControlPanel() {
       {!loading && (tab === "retailers" || tab.startsWith("retailer-")) && <div className="admin-retailer-workspace" data-view={retailerWorkspaceView}><RetailersPanel organizations={retailerWorkspaceOrganizations} accounts={accounts.filter((item) => item.role === "RETAILER")} orders={orders} retailerDues={financeData?.retailerDues ?? []} supportTickets={supportTickets} search={search} onSearch={setSearch} onVerify={verifyOrganization} onCreditLimit={setRetailerCreditLimit} onAccountStatus={setAccountStatus} onOpenAccount={openAccount} onOpenSupport={() => setTab("support")} canViewFinance={canAccess("FINANCE")} canViewOrders={canAccess("ORDERS")} busy={busy} view={retailerWorkspaceView as Tab}/></div>}
       {!loading && tab === "suppliers" && <OrganizationsPanel organizations={filteredOrgs} accounts={accounts.filter((item) => item.role === "SUPPLIER")} search={search} onSearch={setSearch} onVerify={verifyOrganization} onAccountStatus={setAccountStatus} onSupplierPermissions={setSupplierPermissions} canAssignPermissions={adminAccess.isSuperAdmin} busy={busy}/>}
       {!loading && tab === "users" && <AllAccountsPanel accounts={filteredAccounts} search={search} onSearch={setSearch} onAccountStatus={setAccountStatus} onAdminPermissions={setAdminPermissions} onSupplierPermissions={setSupplierPermissions} canAssignPermissions={adminAccess.isSuperAdmin} onOpenAccount={openAccount} busy={busy}/>}
-      {!loading && (tab === "orders" || tab.startsWith("orders-")) && <OrdersWorkspace view={tab} orders={orders} total={ordersTotal} page={ordersPageIndex} onPageChange={setOrdersPageIndex} search={search} onSearch={(value) => { setSearch(value); setOrdersPageIndex(1); }} fromDate={orderDateRange.from} toDate={orderDateRange.to} onDateRangeChange={(range) => { setOrderDateRange(range); setOrdersPageIndex(1); }} onStatus={setOrderStatus} onReturnStatus={reviewOrderReturn} onSaveDeliveryAddress={saveOrderDeliveryAddress} busy={busy}/>}
+      {!loading && (tab === "orders" || tab.startsWith("orders-")) && <OrdersWorkspace orders={orders} total={ordersTotal} page={ordersPageIndex} onPageChange={setOrdersPageIndex} search={search} onSearch={(value) => { setSearch(value); setOrdersPageIndex(1); }} fromDate={orderDateRange.from} toDate={orderDateRange.to} onDateRangeChange={(range) => { setOrderDateRange(range); setOrdersPageIndex(1); }} onStatus={setOrderStatus} onReturnStatus={reviewOrderReturn} onSaveDeliveryAddress={saveOrderDeliveryAddress} busy={busy}/>}
       {!loading && tab === "purchases" && <PurchasesPanel orders={purchaseOrders} suppliers={organizations.filter((item) => item.type === "SUPPLIER" && item.verificationStatus === "APPROVED")} products={products.filter((item) => item.status === "APPROVED")} busy={busy} onCreate={createPurchaseOrder} onApprove={approvePurchaseOrder} onReceive={receivePurchaseOrder}/>}
       {!loading && pageTab === "finance" && financeData && <FinancePanel section={pageFinanceSection} data={financeData} busy={busy} onCreateAccount={createCashAccount} onSetAccountStatus={setCashAccountStatus} onTransfer={transferCashBetweenAccounts} onCollect={collectRetailerPayment} onPaySupplier={paySupplier} onRefund={refundRetailerReceipt} onExpense={postExpense}/>}
       {!loading && (tab === "returns" || tab.startsWith("return-")) && <ReturnsPanel view={tab} returns={returnRecords} busy={busy} onReview={reviewOrderReturn}/>}
@@ -1021,7 +1024,7 @@ function OrganizationsPanel({ organizations, accounts, search, onSearch, onVerif
   </>;
 }
 
-function OrdersWorkspace({ view, orders, total, page, onPageChange, search, onSearch, fromDate, toDate, onDateRangeChange, onStatus, onReturnStatus, onSaveDeliveryAddress, busy }: { view: string; orders: Order[]; total: number; page: number; onPageChange: (page: number) => void; search: string; onSearch: (value: string) => void; fromDate: string; toDate: string; onDateRangeChange: (range: { from: string; to: string }) => void; onStatus: (id: string, status: string) => void; onReturnStatus: (orderNumber: string, returnId: string, status: string) => void; onSaveDeliveryAddress: (id: string, value: OrderDeliveryUpdate) => void; busy: boolean }) {
+function OrdersWorkspace({ orders, total, page, onPageChange, search, onSearch, fromDate, toDate, onDateRangeChange, onStatus, onReturnStatus, onSaveDeliveryAddress, busy }: { orders: Order[]; total: number; page: number; onPageChange: (page: number) => void; search: string; onSearch: (value: string) => void; fromDate: string; toDate: string; onDateRangeChange: (range: { from: string; to: string }) => void; onStatus: (id: string, status: string) => void; onReturnStatus: (orderNumber: string, returnId: string, status: string) => void; onSaveDeliveryAddress: (id: string, value: OrderDeliveryUpdate) => void; busy: boolean }) {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [copiedConfirmationCode, setCopiedConfirmationCode] = useState<string | null>(null);
   const [copyErrorCode, setCopyErrorCode] = useState<string | null>(null);

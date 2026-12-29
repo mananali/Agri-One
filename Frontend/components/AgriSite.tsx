@@ -2,15 +2,25 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import dynamic from "next/dynamic";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { marketplaceCategories, formatRupees, type MarketplaceProduct } from "@/lib/agri-data";
-import { fetchCatalogBrands, fetchCatalogCategories, fetchCatalogHomeOfferPosters, fetchCatalogHomepageHeroBannerOverrides, fetchCatalogHomeProductSections, fetchCatalogHomeTopSelling, fetchCatalogProduct, fetchCatalogProducts, fetchCatalogPromotions, optimizeCloudinaryImage, toMarketplaceProduct, type CatalogBrand, type CatalogCategory, type CatalogHomeOfferPoster, type CatalogHomepageHeroBannerOverride, type CatalogHomeProductSections, type CatalogHomeTopSelling, type CatalogOffer, type CatalogRecord, type CatalogPromotion } from "@/lib/catalog-api";
+import { optimizeCloudinaryImage, toMarketplaceProduct, type CatalogBrand, type CatalogCategory, type CatalogHomeOfferPoster, type CatalogHomepageHeroBannerOverride, type CatalogOffer, type CatalogRecord, type CatalogPromotion } from "@/lib/catalog-api";
+import { useCatalogBrandsQuery, useCatalogCategoriesQuery, useCatalogHeroOverridesQuery, useCatalogHomeCategoryImagesQuery, useCatalogHomePostersQuery, useCatalogHomeSectionsQuery, useCatalogProductQuery, useCatalogProductsQuery, useCatalogPromotionsQuery, useCatalogTopSellingQuery } from "@/lib/catalog-queries";
 import { BrandMark } from "@/components/BrandMark";
-import { AuthForm } from "@/components/AuthForm";
 import { getApiBase, getApiOrigin } from "@/lib/api-base";
 
+const AuthForm = dynamic(() => import("@/components/AuthForm").then((module) => module.AuthForm), {
+  loading: () => <div className="agri-auth-loading" role="status">Loading account form…</div>,
+});
+
 const EMPTY_MARKETPLACE_PRODUCTS: MarketplaceProduct[] = [];
+const EMPTY_CATALOG_CATEGORIES: CatalogCategory[] = [];
+const EMPTY_CATALOG_BRANDS: CatalogBrand[] = [];
+const EMPTY_HOME_POSTERS: CatalogHomeOfferPoster[] = [];
+const EMPTY_HERO_OVERRIDES: CatalogHomepageHeroBannerOverride[] = [];
 
 function mergeMarketplaceProducts(current: MarketplaceProduct[], incoming: MarketplaceProduct[]) {
   const products = new Map(current.map((product) => [product.id, product]));
@@ -24,16 +34,21 @@ const API_BASE = getApiBase;
 const API_ORIGIN = getApiOrigin;
 type CommunityStats = { farmers: number; retailers: number; suppliers: number };
 function useCommunityStats() {
-  const [stats, setStats] = useState<CommunityStats>({ farmers: 0, retailers: 0, suppliers: 0 });
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(`${API_BASE()}/catalog/homepage/community-stats`, { cache: "no-store", signal: controller.signal })
-      .then(async (response) => { if (!response.ok) throw new Error("Could not load community counts"); return response.json() as Promise<Partial<CommunityStats>>; })
-      .then((value) => setStats({ farmers: Number.isSafeInteger(value.farmers) && Number(value.farmers) >= 0 ? Number(value.farmers) : 0, retailers: Number.isSafeInteger(value.retailers) && Number(value.retailers) >= 0 ? Number(value.retailers) : 0, suppliers: Number.isSafeInteger(value.suppliers) && Number(value.suppliers) >= 0 ? Number(value.suppliers) : 0 }))
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, []);
-  return stats;
+  const query = useQuery({
+    queryKey: ["public-catalog", "community-stats"],
+    queryFn: async ({ signal }) => {
+      const response = await fetch(`${API_BASE()}/catalog/homepage/community-stats`, { cache: "no-store", signal });
+      if (!response.ok) throw new Error("Could not load community counts");
+      const value = await response.json() as Partial<CommunityStats>;
+      return {
+        farmers: Number.isSafeInteger(value.farmers) && Number(value.farmers) >= 0 ? Number(value.farmers) : 0,
+        retailers: Number.isSafeInteger(value.retailers) && Number(value.retailers) >= 0 ? Number(value.retailers) : 0,
+        suppliers: Number.isSafeInteger(value.suppliers) && Number(value.suppliers) >= 0 ? Number(value.suppliers) : 0,
+      };
+    },
+    refetchInterval: 120_000,
+  });
+  return query.data ?? { farmers: 0, retailers: 0, suppliers: 0 };
 }
 
 function AnimatedCommunityCount({ value, showPlus = false }: { value: number; showPlus?: boolean }) {
@@ -333,20 +348,22 @@ function HomeSidebar({ categories, promotions }: { categories: Array<{ slug: str
   </aside>;
 }
 
-export function MarketplaceHome() {
+export function MarketplaceHome({ initialProducts }: { initialProducts?: MarketplaceProduct[] }) {
   const communityStats = useCommunityStats();
   const [heroSlide, setHeroSlide] = useState(0);
   const [toast, setToast] = useState("");
-  const [homeProducts, setHomeProducts] = useState<MarketplaceProduct[]>([]);
-  const [homeCategoryImages, setHomeCategoryImages] = useState<Record<string, string>>({});
-  const [activeCategories, setActiveCategories] = useState<CatalogCategory[]>([]);
-  const [promotions, setPromotions] = useState<CatalogPromotion[]>([]);
-  const [homeBrands, setHomeBrands] = useState<CatalogBrand[]>([]);
-  const [homePosters, setHomePosters] = useState<CatalogHomeOfferPoster[]>([]);
-  const [heroBannerOverrides, setHeroBannerOverrides] = useState<CatalogHomepageHeroBannerOverride[]>([]);
-  const [homeProductSections, setHomeProductSections] = useState<CatalogHomeProductSections | null>(null);
-  const [topSelling, setTopSelling] = useState<CatalogHomeTopSelling | null>(null);
-  const [catalogError, setCatalogError] = useState("");
+  const [progressProducts, setProgressProducts] = useState<MarketplaceProduct[]>([]);
+  const homeProductsQuery = useCatalogProductsQuery({ initialData: initialProducts, onProgress: (items) => setProgressProducts((current) => mergeMarketplaceProducts(current, items)) });
+  const homeProducts = homeProductsQuery.data ?? progressProducts;
+  const homeCategoryImages = useCatalogHomeCategoryImagesQuery().data ?? {};
+  const activeCategories = useCatalogCategoriesQuery().data ?? EMPTY_CATALOG_CATEGORIES;
+  const promotions = useCatalogPromotionsQuery().data ?? [];
+  const homeBrands = useCatalogBrandsQuery().data ?? EMPTY_CATALOG_BRANDS;
+  const homePosters = useCatalogHomePostersQuery().data ?? EMPTY_HOME_POSTERS;
+  const heroBannerOverrides = useCatalogHeroOverridesQuery().data ?? EMPTY_HERO_OVERRIDES;
+  const homeProductSections = useCatalogHomeSectionsQuery().data ?? null;
+  const topSelling = useCatalogTopSellingQuery().data ?? null;
+  const catalogError = homeProductsQuery.error instanceof Error ? homeProductsQuery.error.message : "";
   const heroBanners = useMemo(() => homePosters.length
     ? homePosters.map((poster) => ({ src: poster.imageUrl.startsWith("http") ? poster.imageUrl : `${API_ORIGIN()}${poster.imageUrl}`, alt: poster.title || "Agri-One offer", id: poster.id }))
     : HOME_BANNERS.map((banner, index) => {
@@ -361,24 +378,8 @@ export function MarketplaceHome() {
     return () => window.clearInterval(timer);
   }, [heroBanners.length]);
   useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    const load = () => {
-      void fetch(`${API_BASE()}/catalog/home-category-cards`, { signal: controller.signal, cache: "no-store" }).then((response) => response.ok ? response.json() as Promise<Record<string, string>> : {}).then((items) => { if (active) setHomeCategoryImages(items); }).catch(() => undefined);
-      void fetchCatalogProducts({ signal: controller.signal, onProgress: (items) => { if (active) setHomeProducts((current) => mergeMarketplaceProducts(current, items)); } }).then((items) => { if (active) { setHomeProducts(items); setCatalogError(""); syncCartProductSnapshots(items, true); } }).catch((error) => { if (active && error instanceof Error && error.name !== "AbortError") { setHomeProducts([]); setCatalogError(error.message); } });
-      void fetchCatalogBrands(controller.signal).then((items) => { if (active) setHomeBrands(items); }).catch(() => { if (active) setHomeBrands([]); });
-      void fetchCatalogCategories(controller.signal).then((items) => { if (active) setActiveCategories(items); }).catch(() => { if (active) setActiveCategories([]); });
-      void fetchCatalogPromotions(controller.signal).then((items) => { if (active) setPromotions(items); }).catch(() => { if (active) setPromotions([]); });
-      void fetchCatalogHomeOfferPosters(controller.signal).then((items) => { if (active) setHomePosters(items); }).catch(() => { if (active) setHomePosters([]); });
-      void fetchCatalogHomepageHeroBannerOverrides(controller.signal).then((items) => { if (active) setHeroBannerOverrides(items); }).catch(() => { if (active) setHeroBannerOverrides([]); });
-      void fetchCatalogHomeProductSections(controller.signal).then((items) => { if (active) setHomeProductSections(items); }).catch(() => { if (active) setHomeProductSections(null); });
-      void fetchCatalogHomeTopSelling(controller.signal).then((items) => { if (active) setTopSelling(items); }).catch(() => { if (active) setTopSelling(null); });
-    };
-    load();
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 120_000);
-    window.addEventListener("focus", load);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
-  }, []);
+    if (homeProductsQuery.data) syncCartProductSnapshots(homeProductsQuery.data, true);
+  }, [homeProductsQuery.data]);
   const added = () => { setToast("Added to your cart"); window.setTimeout(() => setToast(""), 1800); };
   const moveHero = (offset: number) => setHeroSlide((current) => (current + offset + heroBanners.length) % heroBanners.length);
   const latestProducts = useMemo(() => {
@@ -422,7 +423,7 @@ export function MarketplaceHome() {
   </main>{toast && <div className="agri-toast" role="status">✓ {toast}</div>}</AgriSite>;
 }
 
-export function ProductsListingPage({ initialCategory = "All Products", initialSearch = "" }: { initialCategory?: string; initialSearch?: string }) {
+export function ProductsListingPage({ initialCategory = "All Products", initialSearch = "", initialProducts }: { initialCategory?: string; initialSearch?: string; initialProducts?: MarketplaceProduct[] }) {
   const [category, setCategory] = useState(initialCategory);
   const [search, setSearch] = useState(initialSearch);
   const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
@@ -430,26 +431,26 @@ export function ProductsListingPage({ initialCategory = "All Products", initialS
   const [priceLimit, setPriceLimit] = useState(2500);
   const [page, setPage] = useState(1);
   const [toast, setToast] = useState("");
-  const [catalogProducts, setCatalogProducts] = useState<MarketplaceProduct[] | null>(null);
-  const [catalogCategories, setCatalogCategories] = useState<CatalogCategory[]>([]);
-  const [catalogError, setCatalogError] = useState("");
+  const [progressProducts, setProgressProducts] = useState<MarketplaceProduct[]>([]);
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
     return () => window.clearTimeout(timer);
   }, [search]);
+  const categorySlug = category === "All Products" ? undefined : category.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const initialCategorySlug = initialCategory === "All Products" ? undefined : initialCategory?.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const productsQuery = useCatalogProductsQuery({
+    category: categorySlug,
+    search: debouncedSearch,
+    initialData: categorySlug === initialCategorySlug && debouncedSearch.trim() === initialSearch.trim() ? initialProducts : undefined,
+    onProgress: (items) => setProgressProducts((current) => mergeMarketplaceProducts(current, items)),
+  });
+  const categoriesQuery = useCatalogCategoriesQuery();
+  const catalogProducts = productsQuery.data ?? progressProducts;
+  const catalogCategories = categoriesQuery.data ?? EMPTY_CATALOG_CATEGORIES;
+  const catalogError = productsQuery.error instanceof Error ? productsQuery.error.message : "";
   useEffect(() => {
-    const categorySlug = category === "All Products" ? undefined : category.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    let active = true;
-    const controller = new AbortController();
-    const load = () => {
-      void fetchCatalogProducts({ category: categorySlug, search: debouncedSearch, signal: controller.signal, onProgress: (items) => { if (active) setCatalogProducts((current) => mergeMarketplaceProducts(current ?? [], items)); } }).then((items) => { if (active) { setCatalogProducts(items); setCatalogError(""); syncCartProductSnapshots(items, !categorySlug && !debouncedSearch.trim()); } }).catch((error) => { if (active && error instanceof Error && error.name !== "AbortError") { setCatalogProducts([]); setCatalogError(error.message); } });
-      void fetchCatalogCategories(controller.signal).then((items) => { if (active) setCatalogCategories(items); }).catch(() => { if (active) setCatalogCategories([]); });
-    };
-    load();
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 120_000);
-    window.addEventListener("focus", load);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
-  }, [category, debouncedSearch]);
+    if (productsQuery.data) syncCartProductSnapshots(productsQuery.data, !categorySlug && !debouncedSearch.trim());
+  }, [productsQuery.data, categorySlug, debouncedSearch]);
   const sourceProducts = catalogProducts ?? EMPTY_MARKETPLACE_PRODUCTS;
   const visible = useMemo(() => {
     const categorySlug = category.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -466,22 +467,10 @@ export function ProductsListingPage({ initialCategory = "All Products", initialS
 }
 
 export function CategoriesLandingPage() {
-  const [liveCategories, setLiveCategories] = useState<CatalogCategory[]>([]);
-  const [categoryProducts, setCategoryProducts] = useState<MarketplaceProduct[]>([]);
-  const [homeCategoryImages, setHomeCategoryImages] = useState<Record<string, string>>({});
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    const load = () => {
-      void fetchCatalogCategories(controller.signal).then((items) => { if (active) setLiveCategories(items); }).catch(() => { if (active) setLiveCategories([]); });
-      void fetchCatalogProducts({ signal: controller.signal, onProgress: (items) => { if (active) setCategoryProducts((current) => mergeMarketplaceProducts(current, items)); } }).then((items) => { if (active) setCategoryProducts(items); }).catch(() => { if (active) setCategoryProducts([]); });
-      void fetch(`${API_BASE()}/catalog/home-category-cards`, { signal: controller.signal, cache: "no-store" }).then((response) => response.ok ? response.json() as Promise<Record<string, string>> : {}).then((items) => { if (active) setHomeCategoryImages(items); }).catch(() => { if (active) setHomeCategoryImages({}); });
-    };
-    load();
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 120_000);
-    window.addEventListener("focus", load);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
-  }, []);
+  const liveCategories = useCatalogCategoriesQuery().data ?? EMPTY_CATALOG_CATEGORIES;
+  const [progressProducts, setProgressProducts] = useState<MarketplaceProduct[]>([]);
+  const categoryProducts = useCatalogProductsQuery({ onProgress: (items) => setProgressProducts((current) => mergeMarketplaceProducts(current, items)) }).data ?? progressProducts;
+  const homeCategoryImages = useCatalogHomeCategoryImagesQuery().data ?? {};
   const normalizeCategory = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const categories = [...liveCategories.map((category) => {
     const match = marketplaceCategories.find((item) => item.name.toLowerCase() === category.name.toLowerCase());
@@ -495,17 +484,9 @@ export function CategoriesLandingPage() {
 }
 
 export function BrandsLandingPage() {
-  const [brands, setBrands] = useState<CatalogBrand[]>([]);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    const load = () => { void fetchCatalogBrands(controller.signal).then((items) => { if (active) { setBrands(items); setError(""); } }).catch((cause) => { if (active && cause instanceof Error && cause.name !== "AbortError") { setBrands([]); setError(cause.message); } }); };
-    load();
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 120_000);
-    window.addEventListener("focus", load);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
-  }, []);
+  const brandsQuery = useCatalogBrandsQuery();
+  const brands = brandsQuery.data ?? EMPTY_CATALOG_BRANDS;
+  const error = brandsQuery.error instanceof Error ? brandsQuery.error.message : "";
   return <AgriSite><main className="agri-container"><PageBanner title="Trusted Brands" subtitle="Live brands from the Agri-One catalogue" variant="brands"/>{error && <div className="agri-empty" role="alert">Live brands could not load. Refresh the page after the API reconnects. ({error})</div>}{brands.length ? <section className="agri-home-section"><div className="agri-home-brand-grid">{brands.map((brand) => { const logo = brand.imageUrl ? (brand.imageUrl.startsWith("http") ? brand.imageUrl : `${API_ORIGIN()}${brand.imageUrl}`) : ""; return <Link className="agri-home-brand-card" href={`/products?search=${encodeURIComponent(brand.name)}`} key={brand.id}><span className={logo ? "has-image" : ""}>{logo ? <Image src={optimizeCloudinaryImage(logo, 160)} alt={`${brand.name} logo`} width={72} height={72} unoptimized/> : brand.name.slice(0, 1)}</span><div><strong>{brand.name}</strong>{brand.description && <small>{brand.description}</small>}</div></Link>; })}</div></section> : !error && <div className="agri-empty">No active brands are in the live catalogue yet.</div>}</main></AgriSite>;
 }
 
@@ -513,36 +494,28 @@ function PageBanner({ title, subtitle, variant = "products" }: { title: string; 
   return <section className={`agri-page-banner banner-${variant}`}><div><span>AGRI-ONE MARKETPLACE</span><h1>{title}</h1><p>{subtitle}</p></div>{variant === "products" && <div className="agri-banner-fruit">🌾 &nbsp; 🌿</div>}</section>;
 }
 
-export function ProductDetailsPage({ slug }: { slug: string }) {
+export function ProductDetailsPage({ slug, initialProduct }: { slug: string; initialProduct?: MarketplaceProduct }) {
   const router = useRouter();
-  const [catalogProduct, setCatalogProduct] = useState<MarketplaceProduct | null>(null);
-  const [relatedProducts, setRelatedProducts] = useState<MarketplaceProduct[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(true);
-  const [catalogError, setCatalogError] = useState("");
-  const [catalogUnavailable, setCatalogUnavailable] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
+  const productQuery = useCatalogProductQuery(slug, initialProduct);
+  const relatedQuery = useCatalogProductsQuery({});
+  const catalogProduct = productQuery.data ?? null;
+  const relatedProducts = relatedQuery.data?.filter((product) => product.slug !== slug).slice(0, 4) ?? [];
+  const catalogLoading = productQuery.isPending;
+  const catalogError = productQuery.error instanceof Error ? productQuery.error.message : "";
+  const catalogUnavailable = catalogError.includes("(404)");
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    const load = () => {
-      setCatalogLoading(true);
-      setCatalogError("");
-      setCatalogUnavailable(false);
-      void fetchCatalogProduct(slug, controller.signal).then((product) => { if (active) { setCatalogProduct(product); setCatalogUnavailable(false); setCatalogLoading(false); syncCartProductSnapshots([product]); } }).catch((error: unknown) => { if (active && error instanceof Error && error.name !== "AbortError") { setCatalogProduct(null); setCatalogLoading(false); const unavailable = error.message.includes("(404)"); setCatalogUnavailable(unavailable); if (unavailable) removeUnavailableCartProduct(slug); else setCatalogError(error.message); } });
-      void fetchCatalogProducts({ signal: controller.signal }).then((items) => { if (active) setRelatedProducts(items.filter((item) => item.slug !== slug).slice(0, 4)); }).catch(() => { if (active) setRelatedProducts([]); });
-    };
-    load();
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 120_000);
-    window.addEventListener("focus", load);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", load); controller.abort(); };
-  }, [slug, retryCount]);
+    if (productQuery.data) syncCartProductSnapshots([productQuery.data]);
+  }, [productQuery.data]);
+  useEffect(() => {
+    if (catalogUnavailable) removeUnavailableCartProduct(slug);
+  }, [catalogUnavailable, slug]);
   const [quantity, setQuantity] = useState(1);
   const [tab, setTab] = useState("Description");
   const [toast, setToast] = useState("");
   if (catalogLoading) return <AgriSite><main className="agri-container agri-details-page"><div className="admin-loading">Loading live product details...</div></main></AgriSite>;
   if (catalogUnavailable) return <AgriSite><main className="agri-container agri-details-page"><div className="agri-empty"><h1>Product unavailable</h1><p>This product is no longer available in the Agri-One catalogue.</p><Link className="agri-primary-button" href="/products">Browse products</Link></div></main></AgriSite>;
-  if (catalogError || !catalogProduct) return <AgriSite><main className="agri-container agri-details-page"><div className="agri-empty" role="alert"><h1>Product details are unavailable</h1><p>{catalogError || "This product could not be loaded from the live catalogue."}</p><button className="agri-outline-button" onClick={() => setRetryCount((value) => value + 1)}>Retry</button></div></main></AgriSite>;
+  if (catalogError || !catalogProduct) return <AgriSite><main className="agri-container agri-details-page"><div className="agri-empty" role="alert"><h1>Product details are unavailable</h1><p>{catalogError || "This product could not be loaded from the live catalogue."}</p><button className="agri-outline-button" onClick={() => void productQuery.refetch()}>Retry</button></div></main></AgriSite>;
   const product = catalogProduct;
   const productDescription = product.description?.trim();
   const hasUsefulProductDescription = Boolean(productDescription && !/^approved product from the agri-one catalogue\.?$/i.test(productDescription));

@@ -1,13 +1,16 @@
 import { AgriText as Text, AgriTextInput as TextInput } from "../../components/AgriText";
-import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { FlatList, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { bestOffer, productImageSource } from "../../components/ProductCard";
-import { money } from "../../src/api";
+import { money, type Product } from "../../src/api";
 import { useAppStore } from "../../src/store";
 import { colors } from "../../src/theme";
+import { CachedImage } from "../../components/CachedImage";
+import { useCatalogProductsQuery } from "../../src/catalog-query";
+import { ProductGridSkeleton } from "../../components/ProductGridSkeleton";
 
 const categoryDetails: Record<string, { title: string; translation: string; pattern: RegExp }> = {
   seeds: { title: "Seeds", translation: "\u09ac\u09c0\u099c", pattern: /seed/i },
@@ -22,15 +25,37 @@ export default function CategoryProductsScreen() {
   const { products, cart, loadingCatalog, loadCatalog } = useAppStore();
   const { width } = useWindowDimensions();
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const categoryProducts = useMemo(() => products.filter(product =>
+  const localCategoryProducts = useMemo(() => products.filter(product =>
     detail.pattern.test(`${product.category.slug} ${product.category.name}`) &&
     `${product.name} ${product.brand?.name ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()),
   ), [products, detail.pattern, search]);
+  const productsQuery = useCatalogProductsQuery({ category: slug, search: debouncedSearch, initialProducts: products.filter(product => detail.pattern.test(`${product.category.slug} ${product.category.name}`)) });
+  const queriedProducts = useMemo(() => productsQuery.data?.pages.flatMap(page => page.data) ?? [], [productsQuery.data]);
+  const categoryProducts = useMemo(() => (queriedProducts.length || productsQuery.isSuccess ? queriedProducts : localCategoryProducts).filter(product =>
+    detail.pattern.test(`${product.category.slug} ${product.category.name}`) &&
+    `${product.name} ${product.brand?.name ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()),
+  ), [detail.pattern, localCategoryProducts, productsQuery.isSuccess, queriedProducts, search]);
   const cardWidth = Math.max(0, (width - 40) / 3);
+  const loadNextPage = useCallback(() => {
+    if (productsQuery.hasNextPage && !productsQuery.isFetchingNextPage) void productsQuery.fetchNextPage();
+  }, [productsQuery.fetchNextPage, productsQuery.hasNextPage, productsQuery.isFetchingNextPage]);
+  const renderProduct = useCallback(({ item }: { item: Product }) => {
+    const offer = bestOffer(item);
+    return <Pressable accessibilityRole="button" accessibilityLabel={`View ${item.name}`} onPress={() => router.push({ pathname: "/product/[slug]", params: { slug: item.slug } })} style={({ pressed }) => [styles.productCard, { width: cardWidth }, pressed && styles.pressed]}>
+      <Text numberOfLines={2} style={styles.productName}>{item.name}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={styles.price}>{offer ? money(offer.price) : "Price on request"}</Text>
+      <CachedImage cachePolicy="memory-disk" source={productImageSource(item)} style={styles.productImage} resizeMode="contain" />
+    </Pressable>;
+  }, [cardWidth]);
 
   useFocusEffect(useCallback(() => { void loadCatalog(true); }, [loadCatalog]));
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   return <SafeAreaView style={styles.safe} edges={["top"]}>
     <View style={styles.header}>
@@ -62,15 +87,15 @@ export default function CategoryProductsScreen() {
       columnWrapperStyle={styles.row}
       contentContainerStyle={styles.grid}
       showsVerticalScrollIndicator={false}
-      renderItem={({ item }) => {
-        const offer = bestOffer(item);
-        return <Pressable accessibilityRole="button" accessibilityLabel={`View ${item.name}`} onPress={() => router.push({ pathname: "/product/[slug]", params: { slug: item.slug } })} style={({ pressed }) => [styles.productCard, { width: cardWidth }, pressed && styles.pressed]}>
-          <Text numberOfLines={2} style={styles.productName}>{item.name}</Text>
-          <Text numberOfLines={1} adjustsFontSizeToFit style={styles.price}>{offer ? money(offer.price) : "Price on request"}</Text>
-          <Image source={productImageSource(item)} style={styles.productImage} resizeMode="contain" />
-        </Pressable>;
-      }}
-      ListEmptyComponent={loadingCatalog ? <ActivityIndicator style={styles.loader} color={colors.green} /> : <View style={styles.empty}><Text style={styles.emptyTitle}>{search ? "No matching products" : `No ${detail.title.toLowerCase()} available`}</Text><Text style={styles.emptyCopy}>Products added to this category will appear here.</Text></View>}
+      initialNumToRender={9}
+      maxToRenderPerBatch={9}
+      windowSize={7}
+      removeClippedSubviews={Platform.OS === "android"}
+      onEndReached={loadNextPage}
+      onEndReachedThreshold={0.55}
+      ListFooterComponent={productsQuery.isFetchingNextPage ? <ProductGridSkeleton columns={3} count={3}/> : undefined}
+      renderItem={renderProduct}
+      ListEmptyComponent={productsQuery.isPending || loadingCatalog ? <ProductGridSkeleton columns={3}/> : <View style={styles.empty}><Text style={styles.emptyTitle}>{search ? "No matching products" : `No ${detail.title.toLowerCase()} available`}</Text><Text style={styles.emptyCopy}>Products added to this category will appear here.</Text></View>}
     />
   </SafeAreaView>;
 }

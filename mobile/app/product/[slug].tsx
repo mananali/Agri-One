@@ -1,14 +1,16 @@
 import { AgriText as Text } from "../../components/AgriText";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { ActivityIndicator, Linking, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, EmptyState } from "../../components/Controls";
 import { bestOffer, productImageSource } from "../../components/ProductCard";
-import { apiRequest, imageSource, money, type Product } from "../../src/api";
+import { imageSource, money, type Product } from "../../src/api";
 import { useAppStore } from "../../src/store";
 import { colors } from "../../src/theme";
+import { useBulkOrderContactQuery, useCatalogProductQuery } from "../../src/catalog-query";
+import { CachedImage } from "../../components/CachedImage";
 
 type PackOption = { key: string; label: string; offer: Product["offers"][number] };
 
@@ -50,38 +52,19 @@ export default function ProductScreen() {
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const [galleryWidth, setGalleryWidth] = useState(screenWidth);
-  const [product, setProduct] = useState<Product | null>(products.find(item => item.slug === slug) ?? null);
-  const [loading, setLoading] = useState(!product);
-  const [error, setError] = useState("");
+  const productQuery = useCatalogProductQuery(slug, products.find(item => item.slug === slug));
+  const product = productQuery.data ?? null;
+  const loading = productQuery.isPending;
+  const error = productQuery.error instanceof Error ? productQuery.error.message : "";
   const [quantity, setQuantity] = useState(1);
   const [selectedPackKey, setSelectedPackKey] = useState("");
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const galleryScrollRef = useRef<ScrollViewInstance | null>(null);
   const [inlineAdded, setInlineAdded] = useState(false);
-  const [bulkOrderPhone, setBulkOrderPhone] = useState("+919933329102");
-
-  useEffect(() => {
-    let active = true;
-    apiRequest<{ phone: string }>("/catalog/bulk-order-contact").then(result => {
-      if (active && typeof result.phone === "string" && /^\+?[\d\s()-]{7,20}$/.test(result.phone.trim())) setBulkOrderPhone(result.phone.trim());
-    }).catch(() => {});
-    return () => { active = false; };
-  }, []);
+  const bulkOrderContactQuery = useBulkOrderContactQuery();
+  const bulkOrderPhone = typeof bulkOrderContactQuery.data?.phone === "string" && /^\+?[\d\s()-]{7,20}$/.test(bulkOrderContactQuery.data.phone.trim()) ? bulkOrderContactQuery.data.phone.trim() : "+919933329102";
 
   useEffect(() => { setSelectedPackKey(""); setSelectedImageIndex(0); }, [slug]);
-
-  useEffect(() => {
-    const cached = products.find(item => item.slug === slug);
-    if (cached) { setProduct(cached); setLoading(false); return; }
-    let active = true;
-    setProduct(null); setLoading(true); setError("");
-    apiRequest<Product>(`/catalog/products/${encodeURIComponent(slug)}`).then(result => {
-      if (active) setProduct(result);
-    }).catch(cause => {
-      if (active) setError(cause instanceof Error ? cause.message : "Could not load this product.");
-    }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [slug, products]);
 
   const packOptions = useMemo(() => product ? packOptionsFor(product) : [], [product]);
   const galleryImages = useMemo(() => product ? (product.images?.length ? product.images : product.imageUrl ? [product.imageUrl] : []) : [], [product]);
@@ -129,13 +112,13 @@ export default function ProductScreen() {
     </View>
 
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <View style={styles.imageStage}><ScrollView ref={galleryScrollRef} horizontal style={{ width: "100%" }} contentContainerStyle={{ alignItems: "stretch" }} pagingEnabled snapToInterval={galleryWidth} snapToAlignment="start" decelerationRate="fast" showsHorizontalScrollIndicator={false} onLayout={(event) => setGalleryWidth(event.nativeEvent.layout.width)} onMomentumScrollEnd={(event) => setSelectedImageIndex(Math.round(event.nativeEvent.contentOffset.x / event.nativeEvent.layoutMeasurement.width))}>{galleryImages.length ? galleryImages.map((url, index) => <View key={`${url}-${index}`} style={{ width: galleryWidth || screenWidth, flexShrink: 0, height: 250, alignItems: "center", justifyContent: "center" }}><Image source={imageSource(url) ?? productImageSource(product)} style={styles.image} resizeMode="contain"/></View>) : <View style={{ width: galleryWidth || screenWidth, flexShrink: 0, height: 250, alignItems: "center", justifyContent: "center" }}><Image source={productImageSource(product)} style={styles.image} resizeMode="contain"/></View>}</ScrollView></View>
+      <View style={styles.imageStage}><ScrollView ref={galleryScrollRef} horizontal style={{ width: "100%" }} contentContainerStyle={{ alignItems: "stretch" }} pagingEnabled snapToInterval={galleryWidth} snapToAlignment="start" decelerationRate="fast" showsHorizontalScrollIndicator={false} onLayout={(event) => setGalleryWidth(event.nativeEvent.layout.width)} onMomentumScrollEnd={(event) => setSelectedImageIndex(Math.round(event.nativeEvent.contentOffset.x / event.nativeEvent.layoutMeasurement.width))}>{galleryImages.length ? galleryImages.map((url, index) => <View key={`${url}-${index}`} style={{ width: galleryWidth || screenWidth, flexShrink: 0, height: 250, alignItems: "center", justifyContent: "center" }}><CachedImage cachePolicy="memory-disk" source={imageSource(url) ?? productImageSource(product)} style={styles.image} resizeMode="contain"/></View>) : <View style={{ width: galleryWidth || screenWidth, flexShrink: 0, height: 250, alignItems: "center", justifyContent: "center" }}><CachedImage cachePolicy="memory-disk" source={productImageSource(product)} style={styles.image} resizeMode="contain"/></View>}</ScrollView></View>
       <View style={styles.imageMeta}><View style={styles.imageDots}>{Array.from({ length: Math.max(1, galleryImages.length) }, (_, index) => <View key={index} style={[styles.dot, selectedImageIndex === index && styles.activeDot]}/>)}</View></View>
 
       <View style={styles.titleRow}><View style={styles.titleCopy}><Text style={styles.pricePackLine}><Text style={styles.detailPrice}>{money(unitPrice)}</Text><Text style={styles.detailPack}> / {pack}</Text></Text><Text numberOfLines={2} style={styles.name}>{product.name}</Text></View><View style={styles.categoryBadge}><Text numberOfLines={1} style={styles.categoryText}>{product.category.name}</Text></View></View>
       <View style={styles.packPanel}>
         <View style={styles.panelHeading}><Text style={styles.panelLabel}>PACK SIZE</Text><Text style={styles.selectedLabel}>Selected: {pack}</Text></View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.packChoices}>{(packOptions.length ? packOptions : [{ key: pack.toLowerCase(), label: pack, offer }].filter((option): option is PackOption => Boolean(option.offer))).map(option => { const selected = option.key === (selectedPack?.key ?? packOptions[0]?.key); return <Pressable key={option.key} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => { setSelectedPackKey(option.key); setQuantity(option.offer.minimumOrderQuantity); setInlineAdded(false); }} style={[styles.packTile, !selected && styles.packTileUnselected]}><Image source={imageSource(option.offer.imageUrl) ?? imageSource(galleryImages[0]) ?? productImageSource(product)} style={styles.packImage} resizeMode="contain"/><Text numberOfLines={1} style={[styles.packName, !selected && styles.packNameUnselected]}>{option.label}</Text><Text style={styles.packHint}>{option.offer.piecesPerCase ? `${option.offer.piecesPerCase} pcs/box` : ""}</Text></Pressable>; })}</ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.packChoices}>{(packOptions.length ? packOptions : [{ key: pack.toLowerCase(), label: pack, offer }].filter((option): option is PackOption => Boolean(option.offer))).map(option => { const selected = option.key === (selectedPack?.key ?? packOptions[0]?.key); return <Pressable key={option.key} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => { setSelectedPackKey(option.key); setQuantity(option.offer.minimumOrderQuantity); setInlineAdded(false); }} style={[styles.packTile, !selected && styles.packTileUnselected]}><CachedImage cachePolicy="memory-disk" source={imageSource(option.offer.imageUrl) ?? imageSource(galleryImages[0]) ?? productImageSource(product)} style={styles.packImage} resizeMode="contain"/><Text numberOfLines={1} style={[styles.packName, !selected && styles.packNameUnselected]}>{option.label}</Text><Text style={styles.packHint}>{option.offer.piecesPerCase ? `${option.offer.piecesPerCase} pcs/box` : ""}</Text></Pressable>; })}</ScrollView>
       </View>
 
       <View style={styles.priceCards}>

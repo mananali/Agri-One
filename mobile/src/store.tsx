@@ -2,7 +2,7 @@
 import * as SecureStore from "expo-secure-store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState, Platform } from "react-native";
-import { apiRequest, ApiRequestError, type Offer, type Product, type Session, type User, type Organization } from "./api";
+import { apiRequest, clearApiCache, ApiRequestError, type Offer, type Product, type Session, type User, type Organization } from "./api";
 
 const TOKEN_KEY = "agri-one-session-token";
 const CART_KEY = "agri-one-retailer-cart";
@@ -46,6 +46,7 @@ type StoreValue = {
 type ServerCartEntry = { offerId: string; quantity: number; product: Omit<Product, "offers">; offer: Offer };
 type CachedSessionProfile = { user: User; organization: Organization };
 type CachedCatalog = { products: Product[]; categories: StoreValue["categories"]; promotions: Promotion[] };
+type ProductCardStoreValue = Pick<StoreValue, "addToCart" | "savedProductIds" | "toggleSavedProduct">;
 
 function toCartLine(entry: ServerCartEntry): CartLine {
   const { product, offer } = entry;
@@ -57,7 +58,13 @@ function toCartLine(entry: ServerCartEntry): CartLine {
     quantity: entry.quantity, minimumOrderQuantity: offer.minimumOrderQuantity, stock: offer.availableStock,
   };
 }
+function mergeProducts(existing: Product[], updates: Product[]) {
+  const merged = new Map(existing.map(product => [product.id, product]));
+  for (const product of updates) merged.set(product.id, product);
+  return [...merged.values()];
+}
 const StoreContext = createContext<StoreValue | null>(null);
+const ProductCardStoreContext = createContext<ProductCardStoreValue | null>(null);
 
 async function readToken() {
   if (Platform.OS === "web") return typeof localStorage === "undefined" ? null : localStorage.getItem(TOKEN_KEY);
@@ -70,6 +77,29 @@ async function saveToken(token: string) {
 async function deleteToken() {
   if (Platform.OS === "web") { localStorage.removeItem(TOKEN_KEY); return; }
   await SecureStore.deleteItemAsync(TOKEN_KEY);
+}
+async function readSessionProfile() {
+  if (Platform.OS === "web") return AsyncStorage.getItem(SESSION_PROFILE_KEY).catch(() => null);
+  const secureProfile = await SecureStore.getItemAsync(SESSION_PROFILE_KEY).catch(() => null);
+  if (secureProfile) return secureProfile;
+  const legacyProfile = await AsyncStorage.getItem(SESSION_PROFILE_KEY).catch(() => null);
+  if (legacyProfile) {
+    try {
+      await SecureStore.setItemAsync(SESSION_PROFILE_KEY, legacyProfile);
+      await AsyncStorage.removeItem(SESSION_PROFILE_KEY).catch(() => undefined);
+    } catch { /* Keep the legacy copy if the secure store cannot accept the profile yet. */ }
+  }
+  return legacyProfile;
+}
+async function writeSessionProfile(value: string) {
+  if (Platform.OS === "web") { await AsyncStorage.setItem(SESSION_PROFILE_KEY, value); return; }
+  await SecureStore.setItemAsync(SESSION_PROFILE_KEY, value);
+}
+async function clearSessionProfile() {
+  await Promise.all([
+    AsyncStorage.removeItem(SESSION_PROFILE_KEY).catch(() => undefined),
+    ...(Platform.OS === "web" ? [] : [SecureStore.deleteItemAsync(SESSION_PROFILE_KEY).catch(() => undefined)]),
+  ]);
 }
 
 export function AppStore({ children }: { children: ReactNode }) {
@@ -94,7 +124,7 @@ export function AppStore({ children }: { children: ReactNode }) {
 
   const acceptSession = useCallback(async (session: Session) => {
     await saveToken(session.accessToken);
-    void AsyncStorage.setItem(SESSION_PROFILE_KEY, JSON.stringify({ user: session.user, organization: session.organization })).catch(() => undefined);
+    void writeSessionProfile(JSON.stringify({ user: session.user, organization: session.organization })).catch(() => undefined);
     setToken(session.accessToken);
     setUser(session.user);
     setOrganization(session.organization);
@@ -107,11 +137,11 @@ export function AppStore({ children }: { children: ReactNode }) {
       AsyncStorage.getItem(CART_KEY).catch(() => null),
       AsyncStorage.getItem(SAVED_KEY).catch(() => null),
       AsyncStorage.getItem(RECENTLY_VIEWED_KEY).catch(() => null),
-      AsyncStorage.getItem(SESSION_PROFILE_KEY).catch(() => null),
+      readSessionProfile(),
       AsyncStorage.getItem(CATALOG_CACHE_KEY).catch(() => null),
     ]).then(([savedToken, savedCart, savedProducts, savedRecent, savedProfile, savedCatalog]) => {
       if (!active) return;
-      if (savedCart) {
+      if (savedCart && !savedToken) {
         try { setCart(JSON.parse(savedCart) as CartLine[]); } catch { void AsyncStorage.removeItem(CART_KEY); }
       }
       if (savedProducts) { try { setSavedProductIds(JSON.parse(savedProducts) as string[]); } catch { void AsyncStorage.removeItem(SAVED_KEY); } }
@@ -133,23 +163,23 @@ export function AppStore({ children }: { children: ReactNode }) {
         try {
           const profile = savedProfile ? JSON.parse(savedProfile) as CachedSessionProfile : null;
           if (profile?.user) { setUser(profile.user); setOrganization(profile.organization ?? null); }
-        } catch { void AsyncStorage.removeItem(SESSION_PROFILE_KEY); }
+        } catch { void clearSessionProfile(); }
         // Open the app from saved state first; validate and refresh the profile in the background.
         void apiRequest<{ user: User; organization: Organization }>("/auth/me", savedToken).then(current => {
           if (!active) return;
           setUser(current.user);
           setOrganization(current.organization);
-          void AsyncStorage.setItem(SESSION_PROFILE_KEY, JSON.stringify(current)).catch(() => undefined);
+          void writeSessionProfile(JSON.stringify(current)).catch(() => undefined);
         }).catch(async cause => {
           if (!active || !(cause instanceof ApiRequestError) || cause.status !== 401) return;
           await deleteToken().catch(() => undefined);
-          await AsyncStorage.removeItem(SESSION_PROFILE_KEY).catch(() => undefined);
+          await clearSessionProfile();
           if (active) { setToken(null); setUser(null); setOrganization(null); }
         });
       } else {
         setUser(null);
         setOrganization(null);
-        void AsyncStorage.removeItem(SESSION_PROFILE_KEY);
+        void clearSessionProfile();
       }
       setLoadingSession(false);
       setStorageReady(true);
@@ -210,29 +240,38 @@ export function AppStore({ children }: { children: ReactNode }) {
         ]);
         const liveCategories = [{ id: "all", name: "All products", slug: "" }, ...categoryList];
         hasLiveCatalog.current = true;
-        setProducts(firstPage.data);
+        setProducts(current => current.length > firstPage.data.length ? mergeProducts(current, firstPage.data) : firstPage.data);
         setCategories(liveCategories);
         setPromotions(promotionList);
         setLoadingCatalog(false);
-        void AsyncStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ products: firstPage.data, categories: liveCategories, promotions: promotionList } satisfies CachedCatalog)).catch(() => undefined);
-
         const totalPages = Math.max(1, firstPage.pagination?.totalPages ?? 1);
-        const laterPages = await Promise.all(Array.from({ length: totalPages - 1 }, (_, index) => apiRequest<{ data: Product[] }>(`/catalog/products?page=${index + 2}&pageSize=20`)));
-        const liveProducts = [firstPage, ...laterPages].flatMap(page => page.data);
-        setProducts(liveProducts);
-        setCart(previous => previous.flatMap(line => {
-          const product = liveProducts.find(item => item.id === line.productId);
-          const currentOffer = product?.offers.find(item => item.id === line.offerId);
-          const offer = currentOffer && currentOffer.availableStock >= currentOffer.minimumOrderQuantity ? currentOffer : product?.offers
-            .filter(item => item.availableStock >= item.minimumOrderQuantity)
-            .sort((a, b) => Number(a.price) - Number(b.price))[0];
-          if (!product || !offer) return [];
-          const quantity = Math.min(line.quantity, offer.availableStock);
-          if (quantity < offer.minimumOrderQuantity) return [];
-          return [{ ...line, offerId: offer.id, slug: product.slug, name: product.name, brand: product.brand?.name ?? offer.seller?.name ?? "Agri-One", pack: [offer.packSize || product.packSize, offer.unit || product.unit].filter(Boolean).join(" "), categorySlug: product.category.slug, imageUrl: product.imageUrl, price: Number(offer.price), mrp: offer.mrp == null ? null : Number(offer.mrp), quantity, minimumOrderQuantity: offer.minimumOrderQuantity, stock: offer.availableStock }];
-        }));
-        void AsyncStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ products: liveProducts, categories: liveCategories, promotions: promotionList } satisfies CachedCatalog)).catch(() => undefined);
-        if (liveProducts.length === 0) setCatalogError("No approved products are available yet.");
+        const finishCatalog = (liveProducts: Product[]) => {
+          setProducts(liveProducts);
+          setCart(previous => previous.flatMap(line => {
+            const product = liveProducts.find(item => item.id === line.productId);
+            const currentOffer = product?.offers.find(item => item.id === line.offerId);
+            const offer = currentOffer && currentOffer.availableStock >= currentOffer.minimumOrderQuantity ? currentOffer : product?.offers
+              .filter(item => item.availableStock >= item.minimumOrderQuantity)
+              .sort((a, b) => Number(a.price) - Number(b.price))[0];
+            if (!product || !offer) return [];
+            const quantity = Math.min(line.quantity, offer.availableStock);
+            if (quantity < offer.minimumOrderQuantity) return [];
+            return [{ ...line, offerId: offer.id, slug: product.slug, name: product.name, brand: product.brand?.name ?? offer.seller?.name ?? "Agri-One", pack: [offer.packSize || product.packSize, offer.unit || product.unit].filter(Boolean).join(" "), categorySlug: product.category.slug, imageUrl: product.imageUrl, price: Number(offer.price), mrp: offer.mrp == null ? null : Number(offer.mrp), quantity, minimumOrderQuantity: offer.minimumOrderQuantity, stock: offer.availableStock }];
+          }));
+          void AsyncStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ products: liveProducts, categories: liveCategories, promotions: promotionList } satisfies CachedCatalog)).catch(() => undefined);
+          if (liveProducts.length === 0) setCatalogError("No approved products are available yet.");
+        };
+        if (totalPages <= 1) finishCatalog(firstPage.data);
+        else void (async () => {
+          const laterPages: Array<{ data: Product[] }> = [];
+          for (let firstPageNumber = 2; firstPageNumber <= totalPages; firstPageNumber += 3) {
+            const pageNumbers = Array.from({ length: Math.min(3, totalPages - firstPageNumber + 1) }, (_, index) => firstPageNumber + index);
+            laterPages.push(...await Promise.all(pageNumbers.map(pageNumber => apiRequest<{ data: Product[] }>(`/catalog/products?page=${pageNumber}&pageSize=20`))));
+          }
+          finishCatalog([firstPage, ...laterPages].flatMap(page => page.data));
+        })().catch(error => {
+          setCatalogError(error instanceof Error ? `Some catalogue pages could not load. ${error.message}` : "Some catalogue pages could not load.");
+        });
       } catch (error) {
         if (!hasLiveCatalog.current) {
           setProducts([]);
@@ -326,11 +365,13 @@ export function AppStore({ children }: { children: ReactNode }) {
   }, [token]);
 
   const signOut = useCallback(async () => {
-    await Promise.all([deleteToken().catch(() => undefined), AsyncStorage.removeItem(SESSION_PROFILE_KEY).catch(() => undefined)]);
+    clearApiCache(token);
+    setCart([]);
+    await Promise.all([deleteToken().catch(() => undefined), clearSessionProfile(), AsyncStorage.removeItem(CART_KEY).catch(() => undefined)]);
     setToken(null);
     setUser(null);
     setOrganization(null);
-  }, []);
+  }, [token]);
   const markNotificationRead = useCallback(async (id: string) => {
     if (!token) return;
     await apiRequest(`/notifications/${id}/read`, token, { method: "PATCH" });
@@ -352,11 +393,18 @@ export function AppStore({ children }: { children: ReactNode }) {
   const recordRecentlyViewed = useCallback((productId: string) => setRecentlyViewedIds(previous => [productId, ...previous.filter(id => id !== productId)].slice(0, 12)), []);
 
   const value = useMemo(() => ({ token, user, organization, products, categories, promotions, notifications, cart, savedProductIds, recentlyViewedIds, loadingSession, loadingCatalog, catalogError, loadCatalog, markNotificationRead, signIn, signInWithTestPhone, register, updateProfile, uploadProfilePhoto, signOut, addToCart, updateQuantity, removeFromCart, clearCart, toggleSavedProduct, recordRecentlyViewed }), [token, user, organization, products, categories, promotions, notifications, cart, savedProductIds, recentlyViewedIds, loadingSession, loadingCatalog, catalogError, loadCatalog, markNotificationRead, signIn, signInWithTestPhone, register, updateProfile, uploadProfilePhoto, signOut, addToCart, updateQuantity, removeFromCart, clearCart, toggleSavedProduct, recordRecentlyViewed]);
-  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+  const cardValue = useMemo(() => ({ addToCart, savedProductIds, toggleSavedProduct }), [addToCart, savedProductIds, toggleSavedProduct]);
+  return <StoreContext.Provider value={value}><ProductCardStoreContext.Provider value={cardValue}>{children}</ProductCardStoreContext.Provider></StoreContext.Provider>;
 }
 
 export function useAppStore() {
   const store = useContext(StoreContext);
   if (!store) throw new Error("useAppStore must be used inside AppStore");
+  return store;
+}
+
+export function useProductCardStore() {
+  const store = useContext(ProductCardStoreContext);
+  if (!store) throw new Error("useProductCardStore must be used inside AppStore");
   return store;
 }

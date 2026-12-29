@@ -1,7 +1,3 @@
-import { defineConfig } from 'eslint/config';
-import rootConfig from '../eslint.config.mjs';
+import tseslint from "typescript-eslint";
 
-export default defineConfig([
-  ...rootConfig,
-  { rules: { '@next/next/no-html-link-for-pages': 'off' } },
-]);
+export default tseslint.config(...tseslint.configs.recommended);

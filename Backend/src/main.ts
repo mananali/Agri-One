@@ -59,6 +59,7 @@ function enableJsonGzipCompression(app: NestExpressApplication) {
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.enableShutdownHooks(['SIGTERM', 'SIGINT']);
   enableJsonGzipCompression(app);
   const config = app.get(ConfigService);
   const jwtSecret = config.getOrThrow<string>('JWT_SECRET');

@@ -110,7 +110,6 @@ export class AdminController {
   @Delete('homepage/hero-banners/:id/image')
   async resetHomepageHeroBannerImage(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     const result = await this.admin.resetHomepageHeroBannerImage(req.user.sub, id);
-    const prefix = '/uploads/home-hero-banners/';
     if (result.removedPublicId) await this.cloudinary.deleteImage(result.removedPublicId).catch(() => undefined);
     return result.banners;
   }

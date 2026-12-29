@@ -1,11 +1,12 @@
 import { AgriText as Text } from "./AgriText";
 import { useMemo, useRef, useState } from "react";
-import { Alert, Animated, Easing, Image, Modal, Pressable, StyleSheet, useWindowDimensions, View, type ImageSourcePropType, type ViewInstance } from "react-native";
+import { Alert, Animated, Easing, Modal, Pressable, StyleSheet, useWindowDimensions, View, type ImageSourcePropType, type ViewInstance } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { imageSource, money, type Offer, type Product } from "../src/api";
 import { colors } from "../src/theme";
-import { useAppStore } from "../src/store";
+import { CachedImage } from "./CachedImage";
+import { useProductCardStore } from "../src/store";
 
 const categoryImages: Record<string, number> = {
   fertilizers: require("../assets/images/products/fertilizer-urea.webp"),
@@ -29,7 +30,7 @@ export function bestOffer(product: Product): Offer | undefined {
 }
 
 export function ProductCard({ product, cardWidth }: { product: Product; cardWidth?: number }) {
-  const { addToCart, savedProductIds, toggleSavedProduct } = useAppStore();
+  const { addToCart, savedProductIds, toggleSavedProduct } = useProductCardStore();
   const [hovered, setHovered] = useState(false);
   const [addHovered, setAddHovered] = useState(false);
   const [flyingImage, setFlyingImage] = useState<{ left: number; top: number; size: number; deltaX: number; deltaY: number } | null>(null);
@@ -68,7 +69,7 @@ export function ProductCard({ product, cardWidth }: { product: Product; cardWidt
   const rotate = flightProgress.interpolate({ inputRange: [0, 0.5, 1], outputRange: ["0deg", "9deg", "0deg"] });
   const opacity = flightProgress.interpolate({ inputRange: [0, 0.85, 1], outputRange: [1, 1, 0.1] });
   return <Pressable onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onPress={() => router.push({ pathname: "/product/[slug]", params: { slug: product.slug } })} style={({ pressed }) => [styles.card, cardWidth != null && { width: cardWidth }, hovered && styles.hovered, pressed && styles.pressed]}>
-    <View ref={imageWrapRef} collapsable={false} style={styles.imageWrap}><Image source={source} style={styles.image} resizeMode="contain"/><View style={[styles.badge, (!available || sample) && styles.badgeOut]}><Text style={[styles.badgeText, (!available || sample) && styles.badgeTextOut]}>{sample ? "Sample" : available ? "In stock" : "Out of stock"}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={savedProductIds.includes(product.id) ? "Remove from saved products" : "Save product"} onPress={event => { event.stopPropagation(); toggleSavedProduct(product.id); }} style={styles.save}><Text style={[styles.saveText, savedProductIds.includes(product.id) && styles.saved]}>♥</Text></Pressable></View>
+    <View ref={imageWrapRef} collapsable={false} style={styles.imageWrap}><CachedImage cachePolicy="memory-disk" source={source} style={styles.image} resizeMode="contain"/><View style={[styles.badge, (!available || sample) && styles.badgeOut]}><Text style={[styles.badgeText, (!available || sample) && styles.badgeTextOut]}>{sample ? "Sample" : available ? "In stock" : "Out of stock"}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={savedProductIds.includes(product.id) ? "Remove from saved products" : "Save product"} onPress={event => { event.stopPropagation(); toggleSavedProduct(product.id); }} style={styles.save}><Text style={[styles.saveText, savedProductIds.includes(product.id) && styles.saved]}>♥</Text></Pressable></View>
     <View style={styles.body}><Text numberOfLines={2} style={styles.name}>{product.name}</Text>
       <View style={styles.priceRow}><Text style={styles.price}>{offer ? money(offer.price) : "Price on request"}</Text>{offer?.mrp && Number(offer.mrp) > Number(offer.price) && <Text style={styles.mrp}>{money(offer.mrp)}</Text>}</View>
       <Pressable disabled={!available} onHoverIn={() => setAddHovered(true)} onHoverOut={() => setAddHovered(false)} onPress={event => { event.stopPropagation(); addProductToCart(); }} style={({ pressed }) => [styles.add, !available && styles.addDisabled, addHovered && available && styles.addHover, pressed && available && styles.addPressed]}><Text style={[styles.addText, !available && styles.addTextDisabled]}>{available ? sample ? "+  Add to preview cart" : "+  Add to cart" : "Unavailable"}</Text></Pressable>

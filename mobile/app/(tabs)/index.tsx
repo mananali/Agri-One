@@ -8,6 +8,7 @@ import { SymbolView } from "expo-symbols";
 import { bestOffer, productImageSource, ProductCard } from "../../components/ProductCard";
 import { useAppStore } from "../../src/store";
 import { colors } from "../../src/theme";
+import { CachedImage } from "../../components/CachedImage";
 import { apiRequest, imageSource, money, type MobileHomeOfferPoster, type MobileHomeProductSections, type MobileHomeTopSelling, type Product } from "../../src/api";
 
 const homeCategories = [
@@ -50,7 +51,7 @@ function RecentProductCard({ product, cardWidth }: { product: Product; cardWidth
   const offer = bestOffer(product);
   const [hovered, setHovered] = useState(false);
   return <Pressable onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onPress={() => router.push({ pathname: "/product/[slug]", params: { slug: product.slug } })} style={({ pressed }) => [styles.recentCard, { width: cardWidth }, hovered && styles.recentCardHover, pressed && styles.recentCardPressed]}>
-    <View style={styles.recentImageWrap}><Image source={productImageSource(product)} style={styles.recentImage} resizeMode="contain" /></View>
+    <View style={styles.recentImageWrap}><CachedImage cachePolicy="memory-disk" source={productImageSource(product)} style={styles.recentImage} contentFit="contain" /></View>
     <View style={styles.recentCardBody}>
       <Text numberOfLines={2} style={styles.recentProductName}>{product.name}</Text>
       <Text numberOfLines={1} style={styles.recentProductPack}>{[product.packSize, product.unit].filter(Boolean).join(" ") || product.category.name}</Text>
@@ -74,7 +75,7 @@ function TopSellingSection({ section }: { section: MobileHomeTopSelling | null }
   if (!section?.enabled) return null;
   return <View style={styles.topSellingSection}>
     <View style={styles.topSellingHeading}><View style={styles.topSellingHeadingCopy}><Text style={styles.topSellingTitle}>{section.title}</Text><Text style={styles.topSellingSubtitle}>{section.subtitle}</Text></View><Pressable accessibilityRole="button" onPress={() => router.push("/(tabs)/explore")}><Text style={styles.topSellingSeeAll}>SEE ALL</Text></Pressable></View>
-    {section.products.length ? <View style={styles.topSellingGrid}>{section.products.slice(0, 9).map((product, index) => <Pressable key={product.id} accessibilityRole="button" accessibilityLabel={`${index + 1}. ${product.name}`} onPress={() => router.push({ pathname: "/product/[slug]", params: { slug: product.slug } })} style={({ pressed }) => [styles.topSellingTile, pressed && styles.pressed]}><View style={styles.topSellingProductCard}><Text style={styles.topSellingRank}>{index + 1}</Text><Image source={productImageSource(product)} style={styles.topSellingImage} resizeMode="contain" /><Text numberOfLines={2} style={styles.topSellingProductName}>{product.name}</Text></View></Pressable>)}</View> : <View style={styles.topSellingEmpty}><Text style={styles.topSellingEmptyText}>Products selected by Agri-One will appear here.</Text></View>}
+    {section.products.length ? <View style={styles.topSellingGrid}>{section.products.slice(0, 9).map((product, index) => <Pressable key={product.id} accessibilityRole="button" accessibilityLabel={`${index + 1}. ${product.name}`} onPress={() => router.push({ pathname: "/product/[slug]", params: { slug: product.slug } })} style={({ pressed }) => [styles.topSellingTile, pressed && styles.pressed]}><View style={styles.topSellingProductCard}><Text style={styles.topSellingRank}>{index + 1}</Text><CachedImage cachePolicy="memory-disk" source={productImageSource(product)} style={styles.topSellingImage} contentFit="contain" /><Text numberOfLines={2} style={styles.topSellingProductName}>{product.name}</Text></View></Pressable>)}</View> : <View style={styles.topSellingEmpty}><Text style={styles.topSellingEmptyText}>Products selected by Agri-One will appear here.</Text></View>}
   </View>;
 }
 
@@ -105,7 +106,7 @@ function HomeOfferSection({ posters, onShopFertilizers }: { posters: MobileHomeO
   return <View style={styles.offerSection}>
     <View style={styles.offerHeading}><Text style={styles.offerTitle}>Today's Offers</Text>{posters.length > 1 && <Text accessibilityLabel={`Offer ${activeIndex + 1} of ${posters.length}`} style={styles.offerProgress}>{activeIndex + 1} / {posters.length}</Text>}</View>
     {posters.length ? <ScrollView ref={carouselRef} horizontal pagingEnabled nestedScrollEnabled showsHorizontalScrollIndicator={false} style={[styles.offerCarousel, { width: carouselWidth, height: carouselHeight }]} onMomentumScrollEnd={event => setActiveIndex(Math.min(posters.length - 1, Math.round(event.nativeEvent.contentOffset.x / carouselWidth)))} accessibilityLabel="Today's offer posters; swipe to see more">
-      {posters.map(poster => <View key={poster.id} style={{ width: carouselWidth, height: carouselHeight }}><Image source={imageSource(poster.imageUrl)} style={styles.offerImage} resizeMode="contain" /></View>)}
+      {posters.map(poster => <View key={poster.id} style={{ width: carouselWidth, height: carouselHeight }}><CachedImage cachePolicy="memory-disk" source={imageSource(poster.imageUrl)} style={styles.offerImage} contentFit="contain" /></View>)}
     </ScrollView> : <View style={styles.promoWrap}><View style={styles.promoCard}><View style={styles.promoGlow} /><View style={styles.promoCopy}><Text style={styles.promoKicker}>GROW WITH CONFIDENCE</Text><Text style={styles.promoTitle}>The right nutrition for every season.</Text><Text style={styles.promoCaption}>Explore trusted crop nutrition</Text><Pressable onPress={onShopFertilizers} style={styles.promoButton}><Text style={styles.promoButtonText}>SHOP FERTILIZERS</Text></Pressable></View><Image source={require("../../assets/images/products/fertilizer-urea.webp")} style={styles.promoProduct} resizeMode="contain" /><SymbolView name={{ ios: "leaf.fill", android: "eco", web: "eco" }} size={21} tintColor="#C7E550" style={styles.promoLeaf} /></View></View>}
     {posters.length > 1 && <View style={styles.offerDots}>{posters.map((poster, index) => <View key={poster.id} style={[styles.offerDot, index === activeIndex && styles.offerDotActive]} />)}</View>}
   </View>;
@@ -220,7 +221,7 @@ export default function ShopScreen() {
         const active = selectedCategory === categorySlugFor(tile.slug);
         const categoryImage = homeCategoryImages[tile.slug] ? imageSource(homeCategoryImages[tile.slug]) : tile.image ?? imageSource(tile.productImage);
         return <Pressable key={tile.slug} accessibilityRole="button" accessibilityLabel={"Shop " + tile.name} onHoverIn={() => setHoveredCategory(tile.slug)} onHoverOut={() => setHoveredCategory(null)} onPress={() => openHomeCategory(tile)} style={({ pressed }) => [styles.categoryCard, { width: Math.min(190, (screenWidth - 48) / 4) }, active && styles.categoryCardActive, hoveredCategory === tile.slug && styles.categoryCardHover, pressed && styles.categoryCardPressed]}>
-          <View style={styles.categoryImage}>{categoryImage ? <Image source={categoryImage} style={styles.categoryPhotoImage} resizeMode="contain" /> : tile.slug === "equipment" ? <SymbolView name={{ ios: "wrench.and.screwdriver.fill", android: "handyman", web: "handyman" }} size={48} tintColor="#3F6945" /> : <SymbolView name={{ ios: "leaf.fill", android: "eco", web: "eco" }} size={48} tintColor="#48A82F" />}</View>
+          <View style={styles.categoryImage}>{categoryImage ? <CachedImage cachePolicy="memory-disk" source={categoryImage} style={styles.categoryPhotoImage} contentFit="contain" /> : tile.slug === "equipment" ? <SymbolView name={{ ios: "wrench.and.screwdriver.fill", android: "handyman", web: "handyman" }} size={48} tintColor="#3F6945" /> : <SymbolView name={{ ios: "leaf.fill", android: "eco", web: "eco" }} size={48} tintColor="#48A82F" />}</View>
           <Text numberOfLines={1} style={[styles.categoryName, (hoveredCategory === tile.slug || active) && styles.categoryNameHovered]}>{tile.name}</Text>{!!tile.translation && <Text numberOfLines={1} style={[styles.categoryTranslation, (hoveredCategory === tile.slug || active) && styles.categoryTranslationHovered]}>({tile.translation})</Text>}
         </Pressable>;
       })}</View>
