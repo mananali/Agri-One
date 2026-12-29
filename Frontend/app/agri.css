@@ -1731,3 +1731,17 @@
   .admin-console .admin-page-heading>.admin-primary,.admin-console .admin-page-heading>.admin-secondary{max-width:100%}
   .admin-console .admin-modal-backdrop{overflow-y:auto;overscroll-behavior:contain}
 }
+
+/* Keep website catalog cards aligned with the retailer app: image, stock, name, price and cart. */
+.agri-site .agri-product-grid .agri-product-card{display:flex;flex-direction:column}
+.agri-site .agri-product-grid .agri-product-card-image .agri-product-art{height:166px}
+.agri-site .agri-product-grid .agri-product-info{display:flex;flex:1;flex-direction:column;gap:0;padding:10px 12px 12px}
+.agri-site .agri-product-grid .agri-product-info h3{min-height:42px;margin:0 0 5px;font-size:calc(15px * var(--agri-type-scale, 1.18));line-height:1.3}
+.agri-site .agri-product-grid .agri-card-prices{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 9px}
+.agri-site .agri-product-grid .agri-card-price{margin:0}
+.agri-site .agri-product-grid .agri-card-prices>del{color:#89958a;font-size:calc(11px * var(--agri-type-scale, 1.18));font-weight:550}
+.agri-site .agri-product-grid .agri-add-button{width:100%;min-height:40px;margin-top:auto;border:1px solid #08712f;border-radius:10px;background:#08712f;color:#fff;font-size:calc(12px * var(--agri-type-scale, 1.18));font-weight:850}
+.agri-site .agri-product-grid .agri-add-button:hover:not(:disabled){background:#05622b;color:#fff}
+.agri-site .agri-product-grid .agri-add-button:disabled{border-color:#cbd6cc;background:#e8ede8;color:#78847a}
+@media(max-width:760px){.agri-site .agri-product-grid .agri-product-card-image .agri-product-art{height:140px}.agri-site .agri-product-grid .agri-product-info{padding:9px 10px 10px}.agri-site .agri-product-grid .agri-product-info h3{font-size:calc(13px * var(--agri-type-scale, 1.18))}}
+@media(max-width:520px){.agri-site .agri-listing-page .agri-product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.agri-site .agri-product-grid .agri-product-card-image .agri-product-art{height:118px}.agri-site .agri-product-grid .agri-product-info{padding:8px}.agri-site .agri-product-grid .agri-product-info h3{min-height:36px;font-size:calc(12px * var(--agri-type-scale, 1.18))}.agri-site .agri-product-grid .agri-card-price{font-size:calc(16px * var(--agri-type-scale, 1.18))}.agri-site .agri-product-grid .agri-add-button{min-height:36px;font-size:calc(10px * var(--agri-type-scale, 1.18))}}
