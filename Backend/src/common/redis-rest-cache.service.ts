@@ -69,8 +69,8 @@ export class RedisRestCacheService {
     for (const pattern of [
       'agri-one:v1:catalog:products:*',
       'agri-one:v1:catalog:product:*',
-      'agri-one:v1:catalog:categories',
-      'agri-one:v1:catalog:brands',
+      'agri-one:v1:catalog:categories:*',
+      'agri-one:v1:catalog:brands:*',
     ]) {
       try { await this.deleteMatching(pattern); }
       catch (error) { this.warnUnavailable(error); }

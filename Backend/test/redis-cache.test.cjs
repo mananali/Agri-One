@@ -107,3 +107,40 @@ test('catalog interceptor returns cache MISS then HIT for the same product query
   assert.deepEqual(second, first);
   assert.equal(handlerCalls, 1, 'the handler only runs on cache miss');
 });
+
+test('catalog invalidation removes all hashed product, detail, category, and brand keys', async () => {
+  const cache = makeCache();
+  const store = new Map();
+  global.fetch = async (_url, options) => {
+    const [command, keyOrCursor, value, , ttl] = JSON.parse(options.body);
+    if (command === 'SET') {
+      store.set(keyOrCursor, value);
+      assert.equal(ttl, 90);
+      return response('OK');
+    }
+    if (command === 'SCAN') {
+      const pattern = JSON.parse(options.body)[3];
+      const prefix = pattern.endsWith('*') ? pattern.slice(0, -1) : pattern;
+      return response(['0', [...store.keys()].filter((key) => key.startsWith(prefix))]);
+    }
+    if (command === 'DEL') {
+      let deleted = 0;
+      for (const key of JSON.parse(options.body).slice(1)) deleted += Number(store.delete(key));
+      return response(deleted);
+    }
+    if (command === 'GET') return response(store.get(keyOrCursor) ?? null);
+    throw new Error('unexpected command in invalidation test');
+  };
+
+  const keys = [
+    'agri-one:v1:catalog:products:test-hash',
+    'agri-one:v1:catalog:product:test-hash',
+    'agri-one:v1:catalog:categories:test-hash',
+    'agri-one:v1:catalog:brands:test-hash',
+  ];
+  for (const key of keys) await cache.set(key, { cached: true }, 90);
+
+  await cache.invalidateCatalog();
+
+  for (const key of keys) assert.equal(await cache.get(key), null, `${key} should be invalidated`);
+});
