@@ -9,6 +9,7 @@
     "start:prod": "node dist/src/main.js",
     "lint": "eslint \"src/**/*.ts\"",
     "typecheck": "tsc --noEmit",
+    "test:cache": "npm run build && node --test test/redis-cache.test.cjs",
     "check": "npm run lint && npm run typecheck",
     "prisma:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

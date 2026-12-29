@@ -104,7 +104,7 @@ export class RedisRestCacheService {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(args),
-      signal: AbortSignal.timeout(500),
+      signal: AbortSignal.timeout(2_000),
     });
     if (!response.ok) throw new Error(`Upstash REST returned HTTP ${response.status}`);
     const payload = await response.json() as RedisRestPayload;
