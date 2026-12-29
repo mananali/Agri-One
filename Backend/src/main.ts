@@ -1,3 +1,4 @@
+import './instrument';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
@@ -6,7 +7,10 @@ import type { NextFunction, Request, Response } from 'express';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { ApiRateLimitService } from './common/api-rate-limit.service';
+import { RedisRestCacheService } from './common/redis-rest-cache.service';
 
 function isPrivateDevelopmentOrigin(origin: string) {
   try {
@@ -60,6 +64,7 @@ function enableJsonGzipCompression(app: NestExpressApplication) {
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.enableShutdownHooks(['SIGTERM', 'SIGINT']);
+  app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
   enableJsonGzipCompression(app);
   const config = app.get(ConfigService);
   const jwtSecret = config.getOrThrow<string>('JWT_SECRET');
@@ -73,6 +78,21 @@ async function bootstrap() {
   const trustProxyHops = Number(config.get<string>('TRUST_PROXY_HOPS') ?? '0');
   if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 5) throw new Error('TRUST_PROXY_HOPS must be an integer from 0 to 5');
   app.getHttpAdapter().getInstance().set('trust proxy', trustProxyHops);
+  const apiRateLimit = new ApiRateLimitService(app.get(RedisRestCacheService), config);
+  app.use(async (request: Request, response: Response, next: NextFunction) => {
+    const path = request.originalUrl.split('?')[0] ?? '';
+    if (!path.startsWith('/api/v1/') || path.startsWith('/api/v1/health/')) return next();
+    const result = await apiRateLimit.check(request.ip ?? request.socket.remoteAddress ?? 'unknown');
+    response.setHeader('RateLimit-Limit', String(result.limit));
+    response.setHeader('RateLimit-Remaining', String(result.remaining));
+    response.setHeader('RateLimit-Reset', String(Math.ceil(result.resetAt / 1000)));
+    if (!result.allowed) {
+      response.setHeader('Retry-After', String(result.retryAfterSeconds));
+      response.status(429).json({ statusCode: 429, message: 'Too many requests. Try again later.' });
+      return;
+    }
+    return next();
+  });
   app.setGlobalPrefix('api/v1');
   app.useStaticAssets(resolve(config.get<string>('UPLOADS_DIR') || join(process.cwd(), 'uploads')), { prefix: '/uploads/' });
   const frontendOrigins = (config.get<string>('FRONTEND_ORIGINS') ?? 'http://localhost:3000').split(',').map((origin) => origin.trim()).filter(Boolean);

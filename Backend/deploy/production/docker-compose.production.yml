@@ -36,6 +36,10 @@ services:
       FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:?Set FRONTEND_ORIGINS in Backend/deploy/production/production.env}
       TRUST_PROXY_HOPS: 1
       RATE_LIMIT_HASH_SECRET: ${RATE_LIMIT_HASH_SECRET:?Set RATE_LIMIT_HASH_SECRET in Backend/deploy/production/production.env}
+      API_RATE_LIMIT_MAX: ${API_RATE_LIMIT_MAX:-600}
+      API_RATE_LIMIT_WINDOW_SECONDS: ${API_RATE_LIMIT_WINDOW_SECONDS:-60}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
       ENABLE_TEST_RETAILER_LOGIN: "false"
       UPLOADS_DIR: /data/uploads
       PRIVATE_UPLOADS_DIR: /data/private-uploads
@@ -61,11 +65,14 @@ services:
       context: ../../../Frontend
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL in Backend/deploy/production/production.env}
+        NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
     restart: unless-stopped
     environment:
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
     depends_on:
       api:
         condition: service_healthy

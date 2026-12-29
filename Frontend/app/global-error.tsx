@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
+import * as Sentry from "@sentry/nextjs";
 
 type GlobalError = Error & { digest?: string };
 
 export default function GlobalErrorPage({ error, retry }: { error: GlobalError; retry: () => void }) {
   useEffect(() => {
-    if (process.env.NODE_ENV === "development") console.error("Website root error:", error);
+    Sentry.captureException(error);
   }, [error]);
 
   return (

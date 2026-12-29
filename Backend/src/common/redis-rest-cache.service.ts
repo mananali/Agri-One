@@ -10,6 +10,8 @@ export class RedisRestCacheService {
   private readonly token: string;
   private hasWarnedUnavailable = false;
   private unavailableUntil = 0;
+  private rateLimitUnavailableUntil = 0;
+  private rateLimitHasWarnedUnavailable = false;
 
   constructor(config: ConfigService) {
     this.endpoint = (config.get<string>('UPSTASH_REDIS_REST_URL') ?? '').trim().replace(/\/+$/, '');
@@ -64,6 +66,31 @@ export class RedisRestCacheService {
     catch (error) { this.warnUnavailable(error); }
   }
 
+  async incrementRateLimit(key: string, ttlSeconds: number): Promise<number | null> {
+    if (!this.isConfigured() || Date.now() < this.rateLimitUnavailableUntil) return null;
+    try {
+      const result = await this.command([
+        'EVAL',
+        "local count = redis.call('INCR', KEYS[1]); if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]); end; return count",
+        1,
+        key,
+        ttlSeconds,
+      ], 500);
+      const count = Number(result);
+      if (!Number.isSafeInteger(count) || count < 1) throw new Error('Unexpected Redis rate-limit response');
+      this.rateLimitUnavailableUntil = 0;
+      this.rateLimitHasWarnedUnavailable = false;
+      return count;
+    } catch (error) {
+      this.rateLimitUnavailableUntil = Date.now() + 30_000;
+      if (!this.rateLimitHasWarnedUnavailable) {
+        this.rateLimitHasWarnedUnavailable = true;
+        this.logger.warn(`Upstash rate-limit command unavailable; using process-local fallback (${error instanceof Error ? error.message : 'unknown error'})`);
+      }
+      return null;
+    }
+  }
+
   async invalidateCatalog(): Promise<void> {
     if (!this.canUseRedis()) return;
     for (const pattern of [
@@ -99,12 +126,12 @@ export class RedisRestCacheService {
     this.hasWarnedUnavailable = false;
   }
 
-  private async command(args: Array<string | number>): Promise<unknown> {
+  private async command(args: Array<string | number>, timeoutMs = 2_000): Promise<unknown> {
     const response = await fetch(this.endpoint, {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(args),
-      signal: AbortSignal.timeout(2_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) throw new Error(`Upstash REST returned HTTP ${response.status}`);
     const payload = await response.json() as RedisRestPayload;

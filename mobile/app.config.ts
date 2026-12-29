@@ -21,6 +21,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     "expo-status-bar",
     "expo-web-browser",
     [withAndroidCleartextTraffic, isDevelopment],
+    ...(process.env.SENTRY_ORG && process.env.SENTRY_PROJECT && process.env.SENTRY_AUTH_TOKEN
+      ? [["@sentry/react-native/expo", {
+          organization: process.env.SENTRY_ORG,
+          project: process.env.SENTRY_PROJECT,
+          url: process.env.SENTRY_URL ?? "https://sentry.io/",
+        }] as NonNullable<ExpoConfig["plugins"]>[number]]
+      : []),
   ] as ExpoConfig["plugins"];
 
   return { ...config, name: config.name ?? "Agri-One", slug: config.slug ?? "agri-one", plugins };

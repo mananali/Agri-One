@@ -1,6 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
+import * as Sentry from '@sentry/nestjs';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthenticatedRequest } from './auth.types';
 
@@ -20,9 +21,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const requestId = typeof suppliedRequestId === 'string' && /^[A-Za-z0-9._:-]{1,80}$/.test(suppliedRequestId) ? suppliedRequestId : randomUUID();
 
     if (status >= 500) {
+      Sentry.captureException(exception);
       const errorType = exception instanceof Error ? exception.constructor.name.slice(0, 120) : 'UnknownError';
-      const detail = exception instanceof Error ? `${exception.name}: ${exception.message}` : String(exception);
-      this.logger.error(`Unhandled API error ${requestId} ${request.method} ${path}: ${detail}`);
+      this.logger.error(`Unhandled API error ${requestId} ${request.method} ${path}: ${errorType}`);
       void this.prisma.errorLog.create({ data: { requestId, method: request.method.slice(0, 10), path, statusCode: status, errorType, actorId: request.user?.sub ?? null } }).catch(() => {
         this.logger.warn(`Could not persist API error ${requestId}`);
       });

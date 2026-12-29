@@ -10,6 +10,7 @@
     "lint": "eslint \"src/**/*.ts\"",
     "typecheck": "tsc --noEmit",
     "test:cache": "npm run build && node --test test/redis-cache.test.cjs",
+    "test:security": "npm run build && node --test test/security.test.cjs",
     "check": "npm run lint && npm run typecheck",
     "prisma:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
@@ -25,11 +26,13 @@
     "@nestjs/platform-express": "^11.0.0",
     "@nestjs/swagger": "^11.0.0",
     "@prisma/client": "6.12.0",
+    "@sentry/nestjs": "11.30.0",
     "bcryptjs": "^3.0.2",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
     "cloudinary": "^2.12.0",
     "dotenv": "^16.6.1",
+    "helmet": "9.0.0",
     "multer": "^2.5.0",
     "prisma": "6.12.0",
     "reflect-metadata": "^0.2.2",
@@ -43,8 +46,8 @@
     "@types/node": "^20.17.30",
     "eslint": "^9.39.5",
     "tsx": "^4.20.5",
-    "typescript-eslint": "^8.73.0",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.73.0"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
