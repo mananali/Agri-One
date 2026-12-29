@@ -2,8 +2,9 @@ import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { join, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
@@ -24,8 +25,41 @@ function isPrivateDevelopmentOrigin(origin: string) {
   }
 }
 
+function enableJsonGzipCompression(app: NestExpressApplication) {
+  app.use((request: Request, response: Response, next: NextFunction) => {
+    const originalEnd = response.end.bind(response) as (...args: unknown[]) => Response;
+    response.end = ((...args: unknown[]) => {
+      const chunk = args[0];
+      const contentType = response.getHeader('Content-Type');
+      const isJson = typeof contentType === 'string' && contentType.toLowerCase().includes('application/json');
+      const canCompress = request.method !== 'HEAD'
+        && request.acceptsEncodings('gzip')
+        && isJson
+        && !response.getHeader('Content-Encoding')
+        && !request.headers.range;
+
+      if (canCompress && (typeof chunk === 'string' || Buffer.isBuffer(chunk))) {
+        const body = Buffer.isBuffer(chunk)
+          ? chunk
+          : Buffer.from(chunk, typeof args[1] === 'string' ? args[1] as BufferEncoding : 'utf8');
+        if (body.byteLength >= 1024) {
+          const compressed = gzipSync(body);
+          const callback = typeof args[1] === 'function' ? args[1] : args[2];
+          response.setHeader('Content-Encoding', 'gzip');
+          response.vary('Accept-Encoding');
+          response.setHeader('Content-Length', compressed.byteLength);
+          return typeof callback === 'function' ? originalEnd(compressed, callback) : originalEnd(compressed);
+        }
+      }
+      return originalEnd(...args);
+    }) as typeof response.end;
+    next();
+  });
+}
+
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  enableJsonGzipCompression(app);
   const config = app.get(ConfigService);
   const jwtSecret = config.getOrThrow<string>('JWT_SECRET');
   if (jwtSecret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters long');
