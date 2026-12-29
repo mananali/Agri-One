@@ -159,10 +159,20 @@ export class CatalogService {
     const [products, total] = await this.prisma.$transaction([
       this.prisma.product.findMany({
         where,
-        include: {
+        select: {
+          id: true, slug: true, name: true, description: true, packSize: true, unit: true,
+          imageUrl: true, images: true, createdAt: true,
           category: { select: { name: true, slug: true } },
           brand: { select: { name: true, slug: true } },
-          offers: { where: offerFilters, include: { seller: { select: { id: true, name: true } } }, orderBy: { price: 'asc' } },
+          offers: {
+            where: offerFilters,
+            select: {
+              id: true, source: true, packSize: true, unit: true, price: true, mrp: true,
+              stockOnHand: true, reservedQuantity: true, minimumOrderQuantity: true,
+              seller: { select: { id: true, name: true } },
+            },
+            orderBy: { price: 'asc' },
+          },
         },
         orderBy: { name: 'asc' },
         skip: (query.page - 1) * query.pageSize,
