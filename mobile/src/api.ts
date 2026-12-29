@@ -2,6 +2,7 @@ import Constants from "expo-constants";
 import { Platform } from "react-native";
 
 const fallbackHost = Platform.OS === "android" ? "10.0.2.2" : "localhost";
+const productionApiBase = "https://agri-one-5mrb.onrender.com/api/v1";
 const configuredApiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
 
 function isLocalHost(hostname: string) {
@@ -42,9 +43,9 @@ if (configuredApiBase) {
 }
 // A local .env address can become stale when the laptop changes networks. In development,
 // use the host that currently serves the app; explicit non-local API URLs remain respected.
-const selectedApiBase = __DEV__ && discoveredApiBase && (!configuredApiBase || configuredHostIsLocal)
-  ? discoveredApiBase
-  : configuredApiBase ?? `http://${fallbackHost}:3001/api/v1`;
+const selectedApiBase = __DEV__
+  ? discoveredApiBase ?? configuredApiBase ?? `http://${fallbackHost}:3001/api/v1`
+  : configuredApiBase && !configuredHostIsLocal ? configuredApiBase : productionApiBase;
 export const API_BASE = selectedApiBase.replace(/\/$/, "");
 export const API_ORIGIN = new URL(API_BASE).origin;
 

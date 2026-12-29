@@ -11,7 +11,11 @@ export function AdminMobilePortal({ token, onSignOut }: { token: string; onSignO
   const signOutHandled = useRef(false);
   const adminUrl = useMemo(() => getAdminUrl(), []);
   const origin = useMemo(() => new URL(adminUrl).origin, [adminUrl]);
-  const authScript = useMemo(() => `if (window.location.origin === ${JSON.stringify(origin)} && window.sessionStorage.getItem("agri-one-app-auth-bootstrap") !== ${JSON.stringify(token)}) { window.sessionStorage.setItem("agri-one-access-token", ${JSON.stringify(token)}); window.sessionStorage.setItem("agri-one-app-auth-bootstrap", ${JSON.stringify(token)}); } true;`, [origin, token]);
+  const adminEntryUrl = useMemo(() => {
+    const url = new URL(adminUrl);
+    url.hash = new URLSearchParams({ agriOneAppToken: token }).toString();
+    return url.toString();
+  }, [adminUrl, token]);
   const finishSignOut = () => {
     if (signOutHandled.current) return;
     signOutHandled.current = true;
@@ -27,12 +31,11 @@ export function AdminMobilePortal({ token, onSignOut }: { token: string; onSignO
   return <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
     {error ? <View style={styles.message}><Text style={styles.title}>Admin dashboard unavailable</Text><Text style={styles.detail}>Check your connection and reopen the workspace.</Text><Text style={styles.url}>{adminUrl}</Text></View> : <>
       <WebView
-        source={{ uri: adminUrl }}
+        source={{ uri: adminEntryUrl }}
         originWhitelist={["http://*", "https://*"]}
         javaScriptEnabled
         domStorageEnabled
         sharedCookiesEnabled
-        injectedJavaScriptBeforeContentLoaded={authScript}
         onMessage={(event) => {
           try {
             if (JSON.parse(event.nativeEvent.data)?.type === "agri-one-admin-logout") finishSignOut();
