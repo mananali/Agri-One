@@ -14,9 +14,11 @@ import { SupportModule } from './modules/support/support.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ApiExceptionFilter } from './common/api-exception.filter';
 import { ApiPerformanceLoggingInterceptor } from './common/api-performance-logging.interceptor';
+import { CatalogCacheInterceptor } from './common/catalog-cache.interceptor';
+import { CatalogCacheModule } from './common/catalog-cache.module';
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, CloudinaryModule, AuthModule, CatalogModule, OrdersModule, RetailerModule, SupportModule, AdminModule, HealthModule],
-  providers: [{ provide: APP_GUARD, useClass: JwtAuthGuard }, { provide: APP_GUARD, useClass: RolesGuard }, { provide: APP_FILTER, useClass: ApiExceptionFilter }, { provide: APP_INTERCEPTOR, useClass: ApiPerformanceLoggingInterceptor }],
+  imports: [ConfigModule.forRoot({ isGlobal: true }), CatalogCacheModule, PrismaModule, CloudinaryModule, AuthModule, CatalogModule, OrdersModule, RetailerModule, SupportModule, AdminModule, HealthModule],
+  providers: [{ provide: APP_GUARD, useClass: JwtAuthGuard }, { provide: APP_GUARD, useClass: RolesGuard }, { provide: APP_FILTER, useClass: ApiExceptionFilter }, { provide: APP_INTERCEPTOR, useClass: ApiPerformanceLoggingInterceptor }, { provide: APP_INTERCEPTOR, useClass: CatalogCacheInterceptor }],
 })
 export class AppModule {}
