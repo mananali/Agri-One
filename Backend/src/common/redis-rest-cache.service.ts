@@ -9,6 +9,7 @@ export class RedisRestCacheService {
   private readonly endpoint: string;
   private readonly token: string;
   private hasWarnedUnavailable = false;
+  private unavailableUntil = 0;
 
   constructor(config: ConfigService) {
     this.endpoint = (config.get<string>('UPSTASH_REDIS_REST_URL') ?? '').trim().replace(/\/+$/, '');
@@ -21,6 +22,7 @@ export class RedisRestCacheService {
     if (!this.isConfigured()) return false;
     try {
       const result = await this.command(['PING']);
+      this.unavailableUntil = 0;
       this.hasWarnedUnavailable = false;
       return result === 'PONG';
     } catch (error) {
@@ -30,9 +32,10 @@ export class RedisRestCacheService {
   }
 
   async get<T>(key: string): Promise<T | null> {
-    if (!this.isConfigured()) return null;
+    if (!this.canUseRedis()) return null;
     try {
       const value = await this.command(['GET', key]);
+      this.unavailableUntil = 0;
       this.hasWarnedUnavailable = false;
       if (typeof value !== 'string') return null;
       try { return JSON.parse(value) as T; }
@@ -47,21 +50,22 @@ export class RedisRestCacheService {
   }
 
   async set(key: string, value: unknown, ttlSeconds: number): Promise<void> {
-    if (!this.isConfigured()) return;
+    if (!this.canUseRedis()) return;
     try {
       await this.command(['SET', key, JSON.stringify(value), 'EX', ttlSeconds]);
+      this.unavailableUntil = 0;
       this.hasWarnedUnavailable = false;
     } catch (error) { this.warnUnavailable(error); }
   }
 
   async delete(key: string): Promise<void> {
-    if (!this.isConfigured()) return;
+    if (!this.canUseRedis()) return;
     try { await this.command(['DEL', key]); }
     catch (error) { this.warnUnavailable(error); }
   }
 
   async invalidateCatalog(): Promise<void> {
-    if (!this.isConfigured()) return;
+    if (!this.canUseRedis()) return;
     for (const pattern of [
       'agri-one:v1:catalog:products:*',
       'agri-one:v1:catalog:product:*',
@@ -75,6 +79,10 @@ export class RedisRestCacheService {
 
   private isConfigured() {
     return Boolean(this.endpoint && this.token);
+  }
+
+  private canUseRedis() {
+    return this.isConfigured() && Date.now() >= this.unavailableUntil;
   }
 
   private async deleteMatching(pattern: string): Promise<void> {
@@ -105,6 +113,7 @@ export class RedisRestCacheService {
   }
 
   private warnUnavailable(error: unknown) {
+    this.unavailableUntil = Date.now() + 30_000;
     if (this.hasWarnedUnavailable) return;
     this.hasWarnedUnavailable = true;
     this.logger.warn(`Upstash cache unavailable; using PostgreSQL fallback (${error instanceof Error ? error.message : 'unknown error'})`);
