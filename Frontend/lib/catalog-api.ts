@@ -97,7 +97,7 @@ export function toMarketplaceProduct(record: CatalogRecord): MarketplaceProduct 
   const mrp = Number(offer?.mrp ?? price);
   const media = categoryMedia[record.category.slug] ?? categoryMedia.equipment;
   const imageUrls = (record.images?.length ? record.images : record.imageUrl ? [record.imageUrl] : []).map((url) =>
-    optimizeCloudinaryImage(url.startsWith("http") ? url : `${getApiOrigin()}${url}`, 800));
+    url.startsWith("http") ? url : `${getApiOrigin()}${url}`);
 
   return {
     id: record.id,
