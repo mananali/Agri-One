@@ -10,6 +10,7 @@ import { CatalogService } from './catalog.service';
 export class CatalogController {
   constructor(private readonly catalog: CatalogService) {}
   @Get('bulk-order-contact') @Public() bulkOrderContact() { return this.catalog.bulkOrderContact(); }
+  @Get('delivery-pricing') @Public() deliveryPricing() { return this.catalog.deliveryPricing(); }
   @Get('categories') @Public() categories() { return this.catalog.listCategories(); }
   @Get('home-category-cards') @Public() homeCategoryCards() { return this.catalog.homeCategoryCards(); }
   @Get('home-offer-posters') @Public() homeOfferPosters() { return this.catalog.homeOfferPosters(); }

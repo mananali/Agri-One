@@ -486,14 +486,18 @@
 .agri-site .agri-cart-empty-action { min-height: 42px; display: inline-flex; align-items: center; gap: 12px; padding: 0 16px; border-radius: 10px; background: #087a35; color: #fff; font-size: 13px; font-weight: 800; box-shadow: 0 5px 13px #08712f24; }
 .agri-site .agri-cart-empty-action b { font-size: 18px; }
 .agri-site .agri-cart-page .agri-cart-breadcrumb { display: flex; align-items: center; gap: 9px; margin: 6px 0 12px; color: #829087; font-size: 12px; }
+.agri-site .agri-cart-back-link { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #d6e8d7; border-radius: 10px; background: #fff; color: #08712f; transition: background .18s ease, transform .18s ease; }
+.agri-site .agri-cart-back-link:hover { background: #edf6ee; transform: translateX(-2px); }
+.agri-site .agri-cart-back-link:focus-visible { outline: 3px solid #7cb98a; outline-offset: 3px; }
+.agri-site .agri-cart-back-link svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .agri-site .agri-cart-breadcrumb a { color: #587360; font-weight: 650; }
 .agri-site .agri-cart-breadcrumb strong { color: #08712f; font-weight: 800; }
 .agri-site .agri-cart-page .agri-cart-title { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; color: #123d28; font-size: clamp(28px, 3.2vw, 36px); font-weight: 850; letter-spacing: -.8px; line-height: 1.15; }
 .agri-site .agri-cart-title small { display: inline-flex; align-items: center; padding: 6px 10px; border: 1px solid #d6e8d7; border-radius: 999px; background: #f2f8f1; color: #52705a; font-size: 12px; font-weight: 750; letter-spacing: 0; }
 
 @media (max-width: 760px) {
-  .agri-site .agri-cart-page { padding-top: 16px; }
-  .agri-site .agri-cart-page .agri-cart-breadcrumb { margin: 5px 0 12px; font-size: 12px; }
+  .agri-site .agri-cart-page { padding-top: 8px; }
+  .agri-site .agri-cart-page .agri-cart-breadcrumb { margin: 0 0 6px; font-size: 12px; }
   .agri-site .agri-cart-page .agri-cart-title { gap: 10px; margin: 0 0 16px; font-size: 28px; }
   .agri-site .agri-cart-title small { padding: 5px 9px; font-size: 11px; }
   .agri-site .agri-cart-empty-state { min-height: 280px; flex-direction: column; gap: 14px; margin: 0 0 28px; padding: 26px 20px; text-align: center; }
@@ -765,4 +769,41 @@
   .agri-site .agri-about-values { margin: 28px 0; }
   .agri-site .agri-about-values>div { grid-template-columns: minmax(0, 1fr); }
   .agri-site .agri-about-values article { min-height: 0; }
+}
+
+@media (max-width: 760px) {
+  .agri-site .agri-cart-line { gap: 10px 12px; padding: 14px 12px; }
+  .agri-site .agri-cart-product { gap: 7px; }
+  .agri-site .agri-cart-product strong { font-size: 16px; line-height: 1.25; }
+  .agri-site .agri-cart-product small,
+  .agri-site .agri-cart-product span { font-size: 12px; line-height: 1.35; }
+  .agri-site .agri-cart-line .agri-quantity { gap: 7px; }
+  .agri-site .agri-cart-line .agri-quantity button { width: 32px; height: 34px; border-radius: 7px; font-size: 19px; font-weight: 650; }
+  .agri-site .agri-cart-line .agri-quantity b { min-width: 18px; font-size: 16px; font-weight: 800; text-align: center; }
+  .agri-site .agri-cart-line .agri-cart-price { font-size: 15px; }
+}
+
+.agri-site .agri-cart-page .agri-order-summary { padding: 20px; border-radius: 16px; background: linear-gradient(145deg, #fff 0%, #f8fbf7 100%); box-shadow: 0 8px 24px #183d250d; }
+.agri-site .agri-cart-page .agri-order-summary h2 { margin-bottom: 20px; color: #183f27; font-size: 21px; }
+.agri-site .agri-cart-page .agri-order-summary > div:not(.agri-checkout-item) { margin: 15px 0; color: #5f7064; font-size: 14px; }
+.agri-site .agri-cart-page .agri-order-summary > div b { color: #173d25; font-size: 14px; }
+.agri-site .agri-cart-page .agri-order-summary .agri-summary-total { margin-top: 18px; padding-top: 15px; border-top: 1px solid #dfe9df; color: #173d25; font-size: 16px; }
+.agri-site .agri-cart-page .agri-order-summary .agri-summary-total strong:last-child { color: #08712f; font-size: 23px; }
+.agri-site .agri-cart-page .agri-order-summary > .agri-primary-button { min-height: 48px; margin-top: 8px; border-radius: 11px; font-size: 15px; }
+.agri-site .agri-cart-page .agri-order-summary > small { margin-top: 12px; color: #687a6d; font-size: 11px; }
+.agri-site .agri-checkout-page { padding-top: 4px; }
+.agri-site .agri-checkout-page .agri-checkout-breadcrumb { min-height: 30px; margin: 0 0 4px; }
+.agri-site .agri-checkout-page .agri-cart-back-link { width: 46px; height: 34px; border-radius: 10px; }
+.agri-site .agri-checkout-page .agri-cart-back-link svg { width: 18px; height: 18px; }
+.agri-site .agri-checkout-page > h1 { margin: 0 0 12px; }
+.agri-site .agri-checkout-order-id { display: grid; justify-items: center; gap: 7px; width: fit-content; min-width: 190px; margin: 18px auto; padding: 14px 20px; border: 1px solid #d3e8d6; border-radius: 14px; background: #eff8f0; }
+.agri-site .agri-checkout-order-id span { color: #617567; font-size: 13px; font-weight: 650; }
+.agri-site .agri-checkout-order-id strong { color: #08712f; font-size: 26px; font-weight: 900; letter-spacing: 1px; }
+.agri-site .agri-checkout-order-reference { color: #718076; font-size: 12px; }
+@media (max-width: 760px) {
+  .agri-site .agri-checkout-page .agri-checkout-panel { margin-bottom: 10px; padding: 13px 12px; }
+  .agri-site .agri-checkout-page .agri-checkout-panel h2 { margin-bottom: 8px; font-size: 18px; }
+  .agri-site .agri-checkout-page .agri-checkout-fields { gap: 8px; margin-top: 8px; }
+  .agri-site .agri-checkout-page .agri-checkout-fields label { gap: 4px; font-size: 11px; }
+  .agri-site .agri-checkout-page .agri-checkout-fields input { height: 42px; padding: 7px 10px; border-radius: 8px; font-size: 14px; }
 }

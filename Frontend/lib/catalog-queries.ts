@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   fetchCatalogBrands,
   fetchCatalogCategories,
+  fetchCatalogDeliveryPricing,
   fetchCatalogHomeCategoryImages,
   fetchCatalogHomeOfferPosters,
   fetchCatalogHomepageHeroBannerOverrides,
@@ -22,6 +23,7 @@ export const catalogQueryKeys = {
   products: (category?: string, search?: string) => [...publicCatalog, "products", category ?? null, search?.trim() ?? ""] as const,
   product: (slug: string) => [...publicCatalog, "product", slug] as const,
   categories: [...publicCatalog, "categories"] as const,
+  deliveryPricing: [...publicCatalog, "delivery-pricing"] as const,
   brands: [...publicCatalog, "brands"] as const,
   promotions: [...publicCatalog, "promotions"] as const,
   homeCategoryImages: [...publicCatalog, "home-category-images"] as const,
@@ -62,6 +64,10 @@ export function useCatalogProductQuery(slug: string, initialData?: MarketplacePr
 
 export function useCatalogCategoriesQuery() {
   return useQuery({ queryKey: catalogQueryKeys.categories, queryFn: ({ signal }) => fetchCatalogCategories(signal), refetchInterval: refreshInterval });
+}
+
+export function useCatalogDeliveryPricingQuery() {
+  return useQuery({ queryKey: catalogQueryKeys.deliveryPricing, queryFn: ({ signal }) => fetchCatalogDeliveryPricing(signal), refetchInterval: refreshInterval });
 }
 
 export function useCatalogBrandsQuery() {

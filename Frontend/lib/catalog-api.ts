@@ -26,6 +26,8 @@ export type CatalogRecord = {
   createdAt?: string;
   imageUrl?: string | null;
   images?: string[];
+  taxRate?: number | string;
+  taxInclusivePrice?: boolean;
 };
 
 type CatalogResponse = {
@@ -112,13 +114,16 @@ export function toMarketplaceProduct(record: CatalogRecord): MarketplaceProduct 
     image: imageUrls[0] ?? media.image,
     imageAlt: `${record.name} product image`,
     description: record.description ?? "Approved product from the Agri-One catalogue.",
+    taxRate: Number(record.taxRate ?? 0),
+    taxInclusivePrice: record.taxInclusivePrice ?? false,
     createdAt: record.createdAt,
   };
 }
 
 export type CatalogBrand = { id: string; name: string; slug: string; description?: string | null; imageUrl?: string | null };
 export type CatalogCategory = { id: string; name: string; slug: string; description?: string | null };
-export type CatalogPromotion = { id: string; title: string; body: string; startsAt: string; endsAt: string };
+export type CatalogDeliveryPricing = { enabled: boolean; flatFee: number; freeAbove: number | null };
+export type CatalogPromotion = { id: string; title: string; body: string; type?: string; discountPercent?: number | string | null; minimumOrderQuantity?: number | null; startsAt: string; endsAt: string };
 export type CatalogHomeOfferPoster = { id: string; imageUrl: string; title?: string };
 export type CatalogHomepageHeroBannerOverride = { id: string; imageUrl: string };
 export type CatalogHomeProductSection = { enabled: boolean; title: string; productIds: string[] };
@@ -135,6 +140,16 @@ export async function fetchCatalogCategories(signal: AbortSignal): Promise<Catal
   const categories = await fetchJson<CatalogCategory[]>("/catalog/categories", signal);
   if (!Array.isArray(categories)) throw new Error("Category response is invalid");
   return categories;
+}
+
+export async function fetchCatalogDeliveryPricing(signal: AbortSignal): Promise<CatalogDeliveryPricing> {
+  const value = await fetchJson<Partial<CatalogDeliveryPricing>>("/catalog/delivery-pricing", signal);
+  const flatFee = Number(value.flatFee);
+  const freeAbove = value.freeAbove === null || value.freeAbove === undefined ? null : Number(value.freeAbove);
+  if (typeof value.enabled !== "boolean" || !Number.isFinite(flatFee) || flatFee < 0 || (freeAbove !== null && (!Number.isFinite(freeAbove) || freeAbove < 0))) {
+    throw new Error("Delivery pricing response is invalid");
+  }
+  return { enabled: value.enabled, flatFee, freeAbove };
 }
 
 export async function fetchCatalogHomeCategoryImages(signal: AbortSignal): Promise<Record<string, string>> {

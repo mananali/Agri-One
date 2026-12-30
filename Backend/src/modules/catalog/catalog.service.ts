@@ -39,6 +39,18 @@ export class CatalogService {
     return { phone: /^\+?[\d\s()-]{7,20}$/.test(phone) ? phone : '+919933329102' };
   }
 
+  async deliveryPricing() {
+    const setting = await this.prisma.platformSetting.findUnique({ where: { key: 'delivery.pricing' }, select: { value: true } });
+    const value = setting?.value && typeof setting.value === 'object' && !Array.isArray(setting.value) ? setting.value as Record<string, unknown> : {};
+    const rawFlatFee = Number(value.flatFee ?? 0);
+    const rawFreeAbove = value.freeAbove === null || value.freeAbove === undefined || value.freeAbove === '' ? null : Number(value.freeAbove);
+    return {
+      enabled: value.enabled === true,
+      flatFee: Number.isFinite(rawFlatFee) && rawFlatFee >= 0 ? rawFlatFee : 0,
+      freeAbove: rawFreeAbove !== null && Number.isFinite(rawFreeAbove) && rawFreeAbove >= 0 ? rawFreeAbove : null,
+    };
+  }
+
   listCategories() {
     return this.prisma.category.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, slug: true, description: true } });
   }
@@ -161,7 +173,7 @@ export class CatalogService {
         where,
         select: {
           id: true, slug: true, name: true, description: true, packSize: true, unit: true,
-          imageUrl: true, images: true, createdAt: true,
+          imageUrl: true, images: true, createdAt: true, taxRate: true, taxInclusivePrice: true,
           category: { select: { name: true, slug: true } },
           brand: { select: { name: true, slug: true } },
           offers: {

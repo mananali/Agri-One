@@ -8,6 +8,8 @@ export type MarketplaceProduct = {
   pack: string;
   price: number;
   mrp: number;
+  taxRate?: number;
+  taxInclusivePrice?: boolean;
   rating: number;
   reviews: string;
   badge: string;
