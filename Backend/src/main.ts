@@ -113,7 +113,7 @@ async function bootstrap() {
   const swagger = new DocumentBuilder().setTitle('Agri-One API').setDescription('B2B agriculture marketplace API. Business and catalogue records are scoped by organization.').setVersion('1.0').addBearerAuth().build();
   if (!isProduction) SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swagger));
   app.getHttpAdapter().getInstance().get('/', (_request: Request, response: Response) => {
-    response.redirect(302, isProduction ? frontendOrigins[0] : 'http://localhost:3001');
+    response.redirect(302, isProduction ? frontendOrigins[0] : '/api/docs');
   });
   await app.listen(config.get<number>('PORT') ?? 3001);
 }
