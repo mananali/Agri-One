@@ -42,3 +42,5 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 Frontend/next-env.d.ts
+
+/Frontend/.next-deploy-verify/

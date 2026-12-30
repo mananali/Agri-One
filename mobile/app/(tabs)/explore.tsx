@@ -1,6 +1,6 @@
 import { AgriText as Text, AgriTextInput as TextInput } from "../../components/AgriText";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, FlatList, Image, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Easing, FlatList, Image, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
@@ -31,6 +31,7 @@ function matchesHomeCategory(category: { slug: string; name: string }, filter: s
 export default function ProductsScreen() {
   const { products, cart, loadCatalog } = useAppStore();
   const params = useLocalSearchParams<{ category?: string }>();
+  const { width: screenWidth } = useWindowDimensions();
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState(typeof params.category === "string" ? params.category : "");
@@ -61,7 +62,9 @@ export default function ProductsScreen() {
     });
   }, [sourceProducts, selectedCategory, search]);
   const cartCount = useMemo(() => cart.reduce((sum, line) => sum + line.quantity, 0), [cart]);
-  const renderProduct = useCallback(({ item }: { item: (typeof visible)[number] }) => <ProductCard product={item} />, []);
+  const columns = screenWidth >= 680 ? 3 : 2;
+  const cardWidth = Math.max(0, (screenWidth - 20 - 10 * (columns - 1)) / columns);
+  const renderProduct = useCallback(({ item }: { item: (typeof visible)[number] }) => <ProductCard product={item} cardWidth={cardWidth} />, [cardWidth]);
   const loadNextPage = useCallback(() => {
     if (productsQuery.hasNextPage && !productsQuery.isFetchingNextPage) void productsQuery.fetchNextPage();
   }, [productsQuery.fetchNextPage, productsQuery.hasNextPage, productsQuery.isFetchingNextPage]);
@@ -112,6 +115,7 @@ export default function ProductsScreen() {
   return <SafeAreaView style={styles.safe} edges={["top"]}>
     {fixedHeader}
     <FlatList
+      key={`products-${columns}`}
       style={styles.productsList}
       onScroll={event => {
         const offsetY = event.nativeEvent.contentOffset.y;
@@ -130,12 +134,12 @@ export default function ProductsScreen() {
       removeClippedSubviews={Platform.OS === "android"}
       onEndReached={loadNextPage}
       onEndReachedThreshold={0.55}
-      numColumns={2}
+      numColumns={columns}
       columnWrapperStyle={styles.productRow}
       contentContainerStyle={styles.list}
       ListHeaderComponent={resultHeader}
       renderItem={renderProduct}
-      ListFooterComponent={productsQuery.isFetchingNextPage ? <ProductGridSkeleton count={2}/> : undefined}
+      ListFooterComponent={productsQuery.isFetchingNextPage ? <ProductGridSkeleton columns={columns} count={columns * 2}/> : undefined}
       ListEmptyComponent={productsQuery.isPending ? <ProductGridSkeleton/> : <View style={styles.empty}>
         <Text style={styles.emptyTitle}>No matching products</Text>
         <Text style={styles.emptySubtitle}>Try another search or category.</Text>

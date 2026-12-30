@@ -18,7 +18,7 @@ export type AdminTab =
   | "retailer-all" | "retailer-pending" | "retailer-verified" | "retailer-rejected" | "retailer-documents" | "retailer-credit-limit" | "retailer-order-history"
   | "staff-all" | "staff-add" | "staff-admins" | "staff-roles" | "staff-permissions"
   | "activity-all" | "activity-admin" | "activity-staff" | "activity-finance" | "activity-inventory" | "activity-login" | "activity-security"
-  | "settings-general" | "settings-company" | "settings-branding" | "settings-gst" | "settings-payments" | "settings-delivery"
+  | "settings-general" | "settings-company" | "settings-gst" | "settings-payments" | "settings-delivery"
   | "settings-orders" | "settings-invoice" | "settings-notifications" | "settings-app" | "settings-security" | "settings-backup"
   | "return-all" | "return-pending" | "return-approved" | "return-rejected" | "return-replacements" | "return-refunds"
   | "orders-all" | "orders-new" | "orders-pending" | "orders-confirmed" | "orders-out-delivery" | "orders-delivered" | "orders-cancelled";
@@ -118,7 +118,7 @@ export const adminSubNavigation: { id: AdminTab; label: string; parent: AdminTab
   { id: "support-progress", label: "In Progress", parent: "support", permission: "RETAILERS" },
   { id: "support-resolved", label: "Resolved Tickets", parent: "support", permission: "RETAILERS" },
   { id: "catalog", label: "Categories & brands", parent: "settings", permission: "CATALOG" },
-  { id: "home-cards", label: "Homepage images", parent: "settings", permission: "CATALOG" },
+  { id: "home-cards", label: "4 Homepage Category Images", parent: "settings", permission: "CATALOG" },
   { id: "mobile-home", label: "Website & App Home", parent: "settings", permission: "SETTINGS" },
   { id: "community-stats", label: "Community counts", parent: "settings", permission: "SETTINGS" },
   { id: "settings-advanced", label: "Advanced settings", parent: "settings", permission: "SETTINGS" },
@@ -131,7 +131,6 @@ export const adminSubNavigation: { id: AdminTab; label: string; parent: AdminTab
   { id: "return-refunds", label: "Refund Requests", parent: "returns", permission: "ORDERS" },
   { id: "settings-general", label: "General Settings", parent: "settings", permission: "SETTINGS" },
   { id: "settings-company", label: "Company Information", parent: "settings", permission: "SETTINGS" },
-  { id: "settings-branding", label: "Branding & Logo", parent: "settings", permission: "SETTINGS" },
   { id: "settings-gst", label: "GST & Tax Settings", parent: "settings", permission: "SETTINGS" },
   { id: "settings-payments", label: "Payment Settings", parent: "settings", permission: "SETTINGS" },
   { id: "settings-delivery", label: "Delivery Settings", parent: "settings", permission: "SETTINGS" },
@@ -167,7 +166,7 @@ export const adminTabPermissions: Partial<Record<AdminTab, string>> = {
   "staff-all": "STAFF", "staff-add": "STAFF", "staff-admins": "STAFF", "staff-roles": "STAFF", "staff-permissions": "STAFF",
   "activity-all": "ACTIVITY", "activity-admin": "ACTIVITY", "activity-staff": "ACTIVITY", "activity-finance": "ACTIVITY",
   "activity-inventory": "ACTIVITY", "activity-login": "ACTIVITY", "activity-security": "ACTIVITY",
-  "settings-general": "SETTINGS", "settings-company": "SETTINGS", "settings-branding": "SETTINGS", "settings-gst": "SETTINGS",
+  "settings-general": "SETTINGS", "settings-company": "SETTINGS", "settings-gst": "SETTINGS",
   "settings-payments": "SETTINGS", "settings-delivery": "SETTINGS", "settings-orders": "SETTINGS", "settings-invoice": "SETTINGS",
   "settings-notifications": "SETTINGS", "settings-app": "SETTINGS", "settings-security": "SETTINGS", "settings-backup": "SETTINGS",
   "return-all": "ORDERS", "return-pending": "ORDERS", "return-approved": "ORDERS", "return-rejected": "ORDERS", "return-replacements": "ORDERS", "return-refunds": "ORDERS",

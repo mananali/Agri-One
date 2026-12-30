@@ -165,8 +165,20 @@ export class AdminController {
     } catch (error) { await this.cloudinary.deleteImage(image.publicId).catch(() => undefined); throw error; }
   }
   @Post('categories') createCategory(@Req() req: AuthenticatedRequest, @Body() dto: AdminNamedRecordDto) { return this.admin.createCategory(req.user.sub, dto); }
+  @Delete('categories/:id')
+  async deleteCategory(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const removed = await this.admin.deleteCategory(req.user.sub, id);
+    for (const publicId of [removed.imagePublicId, removed.homeCategoryCardPublicId]) if (publicId) await this.cloudinary.deleteImage(publicId).catch(() => undefined);
+    return { id: removed.id, deleted: true };
+  }
   @Patch('categories/:id/status') setCategoryStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminCatalogStatusDto) { return this.admin.setCatalogStatus(req.user.sub, 'category', id, dto.isActive); }
   @Post('brands') createBrand(@Req() req: AuthenticatedRequest, @Body() dto: AdminNamedRecordDto) { return this.admin.createBrand(req.user.sub, dto); }
+  @Delete('brands/:id')
+  async deleteBrand(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const removed = await this.admin.deleteBrand(req.user.sub, id);
+    if (removed.imagePublicId) await this.cloudinary.deleteImage(removed.imagePublicId).catch(() => undefined);
+    return { id: removed.id, deleted: true };
+  }
   @Patch('brands/:id') updateBrand(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminNamedRecordDto) { return this.admin.updateBrand(req.user.sub, id, dto); }
   @Post('brands/image') @UseInterceptors(FileInterceptor('image', imageUploadOptions()))
   async uploadBrandImage(@UploadedFile() file?: { originalname: string; mimetype: string; buffer: Buffer }) {

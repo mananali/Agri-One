@@ -38,7 +38,8 @@ export default function CategoryProductsScreen() {
     detail.pattern.test(`${product.category.slug} ${product.category.name}`) &&
     `${product.name} ${product.brand?.name ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()),
   ), [detail.pattern, localCategoryProducts, productsQuery.isSuccess, queriedProducts, search]);
-  const cardWidth = Math.max(0, (width - 40) / 3);
+  const columns = width < 380 ? 2 : 3;
+  const cardWidth = Math.max(0, (width - 40) / columns);
   const loadNextPage = useCallback(() => {
     if (productsQuery.hasNextPage && !productsQuery.isFetchingNextPage) void productsQuery.fetchNextPage();
   }, [productsQuery.fetchNextPage, productsQuery.hasNextPage, productsQuery.isFetchingNextPage]);
@@ -80,10 +81,10 @@ export default function CategoryProductsScreen() {
       {!!search && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearch("")}><Text style={styles.clearSearch}>\u00D7</Text></Pressable>}
     </View>}
     <FlatList
-      key="three-column-category-grid"
+      key={`category-grid-${columns}`}
       data={categoryProducts}
       keyExtractor={item => item.id}
-      numColumns={3}
+      numColumns={columns}
       columnWrapperStyle={styles.row}
       contentContainerStyle={styles.grid}
       showsVerticalScrollIndicator={false}
@@ -93,9 +94,9 @@ export default function CategoryProductsScreen() {
       removeClippedSubviews={Platform.OS === "android"}
       onEndReached={loadNextPage}
       onEndReachedThreshold={0.55}
-      ListFooterComponent={productsQuery.isFetchingNextPage ? <ProductGridSkeleton columns={3} count={3}/> : undefined}
+      ListFooterComponent={productsQuery.isFetchingNextPage ? <ProductGridSkeleton columns={columns} count={columns}/> : undefined}
       renderItem={renderProduct}
-      ListEmptyComponent={productsQuery.isPending || loadingCatalog ? <ProductGridSkeleton columns={3}/> : <View style={styles.empty}><Text style={styles.emptyTitle}>{search ? "No matching products" : `No ${detail.title.toLowerCase()} available`}</Text><Text style={styles.emptyCopy}>Products added to this category will appear here.</Text></View>}
+      ListEmptyComponent={productsQuery.isPending || loadingCatalog ? <ProductGridSkeleton columns={columns}/> : <View style={styles.empty}><Text style={styles.emptyTitle}>{search ? "No matching products" : `No ${detail.title.toLowerCase()} available`}</Text><Text style={styles.emptyCopy}>Products added to this category will appear here.</Text></View>}
     />
   </SafeAreaView>;
 }

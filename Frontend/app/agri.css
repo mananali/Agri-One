@@ -193,9 +193,14 @@
 .admin-brand-editor-row input{width:100%;min-width:0;height:36px;padding:0 9px;border:1px solid #dce7dc;border-radius:6px;background:#fff;color:#243a29;font:500 14.2px Arial,sans-serif}
 .admin-brand-editor-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .admin-brand-editor-actions>small{color:#89958b;font-size:11.8px}
+.admin-catalog-row{grid-template-columns:30px minmax(0,1fr) auto auto;gap:10px}
+.admin-category-mark{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;background:#eaf5eb;color:#087a43;font-size:13px;font-weight:800}
+.admin-catalog-delete{min-height:34px;padding:0 11px;font-size:12px}
+.admin-catalog-delete:disabled{opacity:.6;cursor:wait}
+.admin-brand-editor-actions .admin-danger{min-height:38px}
 .admin-brand-error{color:#ac3c31;font-size:13px}
 @media(max-width:1050px){.admin-catalog-layout{grid-template-columns:1fr}}
-@media(max-width:700px){.admin-brand-editor{grid-template-columns:64px minmax(0,1fr);gap:10px;padding:10px}.admin-brand-editor-image{width:64px;height:64px}.admin-brand-editor-row{grid-template-columns:1fr}.agri-home-brand-grid{grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:11px}.agri-home-brand-card{min-height:98px;padding:12px;gap:11px}.agri-home-brand-card>span{width:52px;height:52px}.agri-home-brand-card>div strong{font-size:calc(13px * var(--agri-type-scale, 1.18))}}
+@media(max-width:700px){.admin-catalog-row{grid-template-columns:28px minmax(0,1fr) auto;gap:7px}.admin-catalog-row>small{display:block;grid-column:2;grid-row:2;font-size:11px}.admin-catalog-delete{grid-column:3;grid-row:1 / span 2}.admin-brand-editor{grid-template-columns:64px minmax(0,1fr);gap:10px;padding:10px}.admin-brand-editor-image{width:64px;height:64px}.admin-brand-editor-row{grid-template-columns:1fr}.agri-home-brand-grid{grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:11px}.agri-home-brand-card{min-height:98px;padding:12px;gap:11px}.agri-home-brand-card>span{width:52px;height:52px}.agri-home-brand-card>div strong{font-size:calc(13px * var(--agri-type-scale, 1.18))}}
 .agri-category-feature-card{position:relative;display:block;min-height:250px;height:100%;overflow:hidden;border:1px solid #cbdccb;border-radius:18px;color:#fff;isolation:isolate;box-shadow:0 7px 20px #173b2216}
 .agri-category-feature-art{position:absolute;z-index:-1;inset:0;display:grid;width:100%;height:100%;place-items:center;overflow:hidden;padding:0;border:0;background:#627a5d}
 .agri-category-feature-card:nth-child(2) .agri-category-feature-art{background:#65794a}
@@ -1508,6 +1513,20 @@
 @media(min-width:1501px){.agri-site .agri-home-category-section .agri-category-feature-grid{grid-template-columns:repeat(4,minmax(0,360px));justify-content:center;gap:18px}.agri-site .agri-home-category-section .agri-category-feature-card{width:100%;justify-self:stretch}}
 @media(min-width:761px) and (max-width:1500px){.agri-site .agri-home-category-section .agri-category-feature-card{width:96%;justify-self:center}}
 
+/* Keep every uploaded category image fully visible while a soft fill layer keeps the card balanced. */
+.agri-site .agri-category-feature-card{display:grid;grid-template-columns:minmax(0,46%) minmax(0,54%);grid-template-rows:minmax(0,1fr);min-height:210px}
+.agri-site .agri-category-feature-art{position:relative;inset:auto;width:100%;height:100%;min-height:0;isolation:isolate;background:#e8f1e8}
+.agri-site .agri-category-feature-art img.agri-category-feature-backdrop{z-index:0;object-fit:cover;padding:0;filter:blur(16px) saturate(.82);opacity:.62;transform:scale(1.12)}
+.agri-site .agri-category-feature-art img.agri-category-feature-main{z-index:1;object-fit:contain;object-position:center;padding:6px;filter:drop-shadow(0 7px 10px #10241635)}
+.agri-site .agri-category-feature-art:after{display:none}
+.agri-site .agri-category-feature-copy{position:relative;inset:auto;z-index:3;min-height:0;align-items:flex-start;justify-content:center;gap:5px;padding:12px;background:linear-gradient(115deg,#073c20f2,#0c3022ed);color:#fff}
+.agri-site .agri-category-bengali,.agri-site .agri-category-feature-copy>strong{color:#fff}
+.agri-site .agri-category-feature-copy .agri-category-view-all{margin-top:3px}
+.agri-site .agri-category-feature-card:hover .agri-category-feature-art img.agri-category-feature-main{transform:scale(1.025)}
+@media(max-width:760px){.agri-site .agri-category-feature-card{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 98px;min-height:202px}.agri-site .agri-category-feature-art{height:100%}.agri-site .agri-category-feature-copy{gap:3px;padding:8px 10px}.agri-site .agri-category-view-all{min-height:28px;padding:5px 8px;white-space:nowrap}}
+@media(max-width:420px){.agri-site .agri-category-feature-card{grid-template-rows:minmax(0,1fr) 98px;min-height:190px}.agri-site .agri-category-feature-copy{gap:2px;padding:6px 8px}.agri-site .agri-category-bengali{font-size:calc(15px * var(--agri-type-scale, 1.18))}.agri-site .agri-category-feature-copy>strong{font-size:calc(11px * var(--agri-type-scale, 1.18))}.agri-site .agri-category-view-all{min-height:26px;padding:4px 7px}}
+@media(min-width:761px){.agri-site .agri-home-category-section .agri-category-feature-grid{grid-template-columns:repeat(4,minmax(0,300px));justify-content:center;gap:16px}.agri-site .agri-home-category-section .agri-category-feature-card{width:100%;justify-self:stretch}}
+
 .agri-site .agri-home-wholesale-section .agri-wholesale-promo{display:grid;grid-template-columns:minmax(270px,.78fr) minmax(0,1.22fr);align-items:stretch;gap:24px;min-height:380px;padding:24px;border-radius:18px}
 .agri-site .agri-wholesale-copy{position:relative;z-index:1;display:flex;align-items:flex-start;justify-content:center;flex-direction:column;padding:12px}
 .agri-site .agri-wholesale-copy h3{margin:17px 0 8px;font-size:clamp(28px,3vw,42px)}
@@ -1566,20 +1585,22 @@
   .agri-site .agri-footer-bottom .agri-container{width:calc(100% - 32px);min-height:0;justify-content:center;gap:6px;padding:12px 0;text-align:center;font-size:11px}
 }
 @media(max-width:760px){
-  .agri-site .agri-header-inner.agri-container{display:flex;flex-wrap:nowrap;gap:clamp(5px,1.6vw,9px);height:68px;padding-right:9px;padding-left:9px}
-  .agri-site .agri-header .agri-logo{order:1;flex:0 0 auto;min-width:0;gap:4px}
+  .agri-site .agri-header{height:112px!important;min-height:112px!important;overflow:visible}
+  .agri-site .agri-header-inner.agri-container{position:relative;display:flex;flex-wrap:nowrap;align-items:flex-start;gap:0;height:112px!important;min-height:112px!important;padding:6px 9px 8px}
+  .agri-site .agri-header .agri-logo{position:absolute;top:12px;left:10px;order:1;flex:0 0 auto;min-width:0;gap:4px;margin:0}
   .agri-site .agri-header .agri-logo-mark{width:clamp(28px,7.4vw,36px);height:clamp(28px,7.4vw,36px)}
   .agri-site .agri-header .agri-logo strong{font-size:clamp(17px,4.8vw,22px)}
   .agri-site .agri-header .agri-logo small{font-size:clamp(6px,1.8vw,8px)}
-  .agri-site .agri-header .agri-search{order:2;flex:1 1 70px;width:auto;min-width:0;max-width:none;height:40px;padding-left:8px}
+  .agri-site .agri-header .agri-search{position:absolute;top:56px;right:9px;left:9px;order:6;flex:none;width:auto;min-width:0;max-width:none;height:38px;margin:0;padding-left:8px;box-sizing:border-box}
   .agri-site .agri-header .agri-search input{min-width:0;padding:0 5px;font-size:11px}
   .agri-site .agri-header .agri-search button{width:34px;height:34px;flex:none}
-  .agri-site .agri-header .agri-account-wrap{order:3;display:flex;flex:none}
+  .agri-site .agri-header .agri-account-wrap{position:absolute;top:13px;right:88px;order:3;display:flex;flex:none;margin:0}
   .agri-site .agri-header .agri-account{width:38px;height:38px;display:grid!important;place-items:center;min-width:0;padding:0;border:1px solid #dce9de;border-radius:12px;background:#fff}
   .agri-site .agri-header .agri-account span{display:none}
   .agri-site .agri-header .agri-account svg{width:21px;height:21px}
-  .agri-site .agri-header .agri-cart-link{order:4;flex:none;width:32px}
-  .agri-site .agri-header .agri-menu-toggle{order:5;flex:none;width:34px;height:36px;border:1px solid #dce9de;border-radius:11px;background:#fff}
+  .agri-site .agri-header .agri-cart-link{position:absolute;top:14px;right:50px;order:4;flex:none;width:32px;margin:0}
+  .agri-site .agri-header .agri-menu-toggle{position:absolute;top:12px;right:10px;order:5;flex:none;width:34px;height:36px;margin:0;border:1px solid #dce9de;border-radius:11px;background:#fff}
+  .agri-site .agri-header .agri-reference-nav{top:112px}
 }
 .agri-category-large>span.agri-category-card-image{width:96px;height:82px;display:grid;place-items:center;flex:none;overflow:hidden;font-size:0;line-height:normal}
 .agri-category-large>span.agri-category-card-image img{display:block;width:100%;height:100%;object-fit:contain;padding:3px}
@@ -1747,3 +1768,5 @@
 @media(max-width:520px){.agri-site .agri-listing-page .agri-product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.agri-site .agri-product-grid .agri-product-card-image .agri-product-art{height:118px}.agri-site .agri-product-grid .agri-product-info{padding:8px}.agri-site .agri-product-grid .agri-product-info h3{min-height:36px;font-size:calc(12px * var(--agri-type-scale, 1.18))}.agri-site .agri-product-grid .agri-card-price{font-size:calc(16px * var(--agri-type-scale, 1.18))}.agri-site .agri-product-grid .agri-add-button{min-height:36px;font-size:calc(10px * var(--agri-type-scale, 1.18))}}
 .agri-back-button{display:inline-flex;align-items:center;gap:7px;margin:14px 0 8px;padding:8px 13px;border:1px solid #dce7dc;border-radius:8px;background:#fff;color:#075d2c;font-size:13px;font-weight:700;cursor:pointer}.agri-back-button:hover{background:#eff8ee}.agri-detail-visual>.agri-product-art{height:250px}
 .agri-detail-thumbs button.is-selected{border-color:#08712f;box-shadow:0 0 0 2px #08712f22}.agri-detail-thumbs button img{display:block;width:100%;height:100%;object-fit:contain}
+
+.agri-site .agri-socials a svg{display:block;width:62%;height:62%}

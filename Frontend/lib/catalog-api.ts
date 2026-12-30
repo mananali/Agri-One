@@ -53,7 +53,7 @@ async function requestCatalog(url: string, init: RequestInit): Promise<Response>
     throw error;
   }
 
-  if ([502, 503, 504].includes(response.status)) {
+  if (response.status >= 500) {
     throw new CatalogApiUnavailableError(`The catalogue API is temporarily unavailable (${response.status}).`);
   }
   return response;

@@ -428,6 +428,34 @@ export class AdminService {
     } catch (error) { if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('Brand name already exists'); throw error; }
   }
 
+  async deleteCategory(actorId: string, id: string) {
+    const current = await this.prisma.category.findUnique({ where: { id }, include: { _count: { select: { products: true } } } });
+    if (!current) throw new NotFoundException('Category not found');
+    if (current._count.products > 0) throw new ConflictException(`This category still has ${current._count.products} product${current._count.products === 1 ? '' : 's'}. Move or delete those products first.`);
+    const homeCard = await this.prisma.homeCategoryCard.findUnique({ where: { slug: current.slug }, select: { imagePublicId: true } });
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.category.delete({ where: { id } });
+        if (homeCard) await tx.homeCategoryCard.delete({ where: { slug: current.slug } });
+        await tx.auditEvent.create({ data: { actorId, action: 'CATEGORY_DELETED', entityType: 'Category', entityId: id, before: { name: current.name, slug: current.slug }, after: { deleted: true } } });
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2003', 'P2014'].includes(error.code)) throw new ConflictException('This category is in use. Move its products before deleting it.');
+      throw error;
+    }
+    return { id, imagePublicId: current.imagePublicId, homeCategoryCardPublicId: homeCard?.imagePublicId ?? null };
+  }
+
+  async deleteBrand(actorId: string, id: string) {
+    const current = await this.prisma.brand.findUnique({ where: { id }, include: { _count: { select: { products: true } } } });
+    if (!current) throw new NotFoundException('Brand not found');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.brand.delete({ where: { id } });
+      await tx.auditEvent.create({ data: { actorId, action: 'BRAND_DELETED', entityType: 'Brand', entityId: id, before: { name: current.name, slug: current.slug, imageUrl: current.imageUrl, linkedProducts: current._count.products }, after: { deleted: true } } });
+    });
+    return { id, imagePublicId: current.imagePublicId };
+  }
+
   async setCatalogStatus(actorId: string, kind: 'category' | 'brand', id: string, isActive: boolean) {
     if (kind === 'category') {
       const current = await this.prisma.category.findUnique({ where: { id } });
