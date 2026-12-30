@@ -92,6 +92,11 @@ export class AdminController {
   }
   @Get('catalog-structure') catalogStructure() { return this.admin.organizationsListRecords(); }
   @Get('home-category-cards') homeCategoryCards() { return this.admin.homeCategoryCards(); }
+  @Delete('home-category-cards/:slug/image') async removeHomeCategoryCardImage(@Req() req: AuthenticatedRequest, @Param('slug') slug: string) {
+    const result = await this.admin.removeHomeCategoryCardImage(req.user.sub, slug);
+    if (result.imagePublicId) await this.cloudinary.deleteImage(result.imagePublicId).catch(() => undefined);
+    return { slug: result.slug, removed: result.removed };
+  }
   @Get('homepage/hero-banners') homepageHeroBanners() { return this.admin.homepageHeroBanners(); }
   @Post('homepage/hero-banners/:id/image') @UseInterceptors(FileInterceptor('image', imageUploadOptions()))
   async uploadHomepageHeroBannerImage(@Req() req: AuthenticatedRequest, @Param('id') id: string, @UploadedFile() file?: { originalname: string; mimetype: string; buffer: Buffer }) {

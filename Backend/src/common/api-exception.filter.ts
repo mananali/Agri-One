@@ -20,7 +20,10 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const suppliedRequestId = request.headers['x-request-id'];
     const requestId = typeof suppliedRequestId === 'string' && /^[A-Za-z0-9._:-]{1,80}$/.test(suppliedRequestId) ? suppliedRequestId : randomUUID();
 
-    if (status >= 500) {
+    // ServiceUnavailableException is an expected upstream/configuration failure
+    // (for example, unavailable image storage). Preserve its safe message so
+    // callers can distinguish it from an unexpected API crash.
+    if (status >= 500 && !(exception instanceof HttpException)) {
       Sentry.captureException(exception);
       const errorType = exception instanceof Error ? exception.constructor.name.slice(0, 120) : 'UnknownError';
       this.logger.error(`Unhandled API error ${requestId} ${request.method} ${path}: ${errorType}`);

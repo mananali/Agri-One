@@ -67,9 +67,9 @@ function newSellerSku() {
   return `AO-${id.replaceAll("-", "").slice(-7).toUpperCase()}`;
 }
 const HOME_CARD_DEFAULTS: Record<string, string> = {
-  fertilizers: "/products/fertilizer-dap.webp",
-  seeds: "/products/seed-variety.webp",
-  pesticides: "/products/pesticide-hamla.webp",
+  fertilizers: "/agri-one-banner1.png",
+  seeds: "/agri-one-banner3.png",
+  pesticides: "/agri-one-banner2.png",
 };
 const HOME_CARD_ORDER = ["seeds", "fertilizers", "pesticides", "equipment"];
 const HOME_CARD_LABELS: Record<string, string> = { equipment: "Agro Tools" };
@@ -501,6 +501,23 @@ export function AdminControlPanel() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not upload category image"); }
     finally { setBusy(false); }
   };
+  const removeHomeCardImage = async (slug: string) => {
+    if (homeCardPreviews[slug]) URL.revokeObjectURL(homeCardPreviews[slug]);
+    if (!homeCategoryCards[slug]) {
+      setHomeCardFiles((current) => { const next = { ...current }; delete next[slug]; return next; });
+      setHomeCardPreviews((current) => { const next = { ...current }; delete next[slug]; return next; });
+      return;
+    }
+    setBusy(true); setError("");
+    try {
+      await api(`/admin/home-category-cards/${slug}/image`, { method: "DELETE" });
+      setHomeCategoryCards((current) => { const next = { ...current }; delete next[slug]; return next; });
+      setHomeCardFiles((current) => { const next = { ...current }; delete next[slug]; return next; });
+      setHomeCardPreviews((current) => { const next = { ...current }; delete next[slug]; return next; });
+      showNotice(`${HOME_CARD_LABELS[slug] ?? categories.find((item) => item.slug === slug)?.name ?? "Category"} image removed; the default image is restored`);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not remove category image"); }
+    finally { setBusy(false); }
+  };
   const uploadHomepageHeroBanner = (id: string, file: File) => run(async () => {
     const data = new FormData(); data.set("image", file, file.name);
     const updated = await api<AdminHomepageHeroBanner[]>(`/admin/homepage/hero-banners/${encodeURIComponent(id)}/image`, { method: "POST", body: data });
@@ -532,7 +549,7 @@ export function AdminControlPanel() {
       {!loading && (tab === "staff" || tab.startsWith("staff-")) && <StaffPanel view={tab} staff={staff} busy={busy} isSuperAdmin={adminAccess.isSuperAdmin} onCreate={createStaff} onStatus={setStaffStatus} onDelete={deleteStaff} onPermissions={setStaffPermissions} onCredentials={updateStaffCredentials}/>}
       {!loading && (tab === "activity" || tab.startsWith("activity-")) && <ActivityPanel view={tab} events={activity} errors={errorRecords}/>}
       {!loading && tab === "catalog" && <CatalogPanel categories={categories} brands={brands} newCategory={newCategory} newBrand={newBrand} setNewCategory={setNewCategory} setNewBrand={setNewBrand} addNamed={addNamed} setActive={setCatalogActive} onSaveBrand={saveBrand} busy={busy}/>}
-      {!loading && pageTab === "home-cards" && <><HomeHeroBannersPanel banners={homeHeroBanners} busy={busy} onSave={uploadHomepageHeroBanner} onReset={resetHomepageHeroBanner}/><HomeCardsPanel categories={categories.filter((item) => item.isActive !== false && HOME_CARD_ORDER.includes(item.slug))} cards={homeCategoryCards} previews={homeCardPreviews} onSelect={selectHomeCardImage} onSave={uploadHomeCardImage} busy={busy}/></>}
+      {!loading && pageTab === "home-cards" && <><HomeHeroBannersPanel banners={homeHeroBanners} busy={busy} onSave={uploadHomepageHeroBanner} onReset={resetHomepageHeroBanner}/><HomeCardsPanel categories={categories.filter((item) => item.isActive !== false && HOME_CARD_ORDER.includes(item.slug))} cards={homeCategoryCards} files={homeCardFiles} previews={homeCardPreviews} onSelect={selectHomeCardImage} onSave={uploadHomeCardImage} onRemove={removeHomeCardImage} busy={busy}/></>}
       {!loading && pageTab === "mobile-home" && <><MobileHomePanel key={settings.find((item) => item.key === "mobile.home.top-selling")?.updatedAt ?? "top-defaults"} products={products} settings={settings} busy={busy} onSave={saveMobileHomeTopSelling}/><HomeProductSectionsPanel key={settings.find((item) => item.key === "mobile.home.product-sections")?.updatedAt ?? "sections-defaults"} products={products} settings={settings} busy={busy} onSave={saveMobileHomeProductSections}/></>}
       {!loading && tab === "community-stats" && <CommunityStatsPanel key={settings.find((item) => item.key === "homepage.community-stats")?.updatedAt ?? "community-counts-defaults"} setting={settings.find((item) => item.key === "homepage.community-stats")} busy={busy} onSave={(value) => updateSetting("homepage.community-stats", value)}/>}
       {!loading && (tab === "offers" || tab === "marketing" || tab === "promotion-banners") && <HomeOfferPostersPanel posters={homeOfferPosters} busy={busy} onUpload={uploadHomeOfferPosters} onDelete={deleteHomeOfferPoster} onUpdate={updateHomeOfferPoster} onReorder={reorderHomeOfferPosters}/>}
@@ -854,17 +871,20 @@ function HomeHeroBannerEditor({ banner, busy, onSave, onReset }: { banner: Admin
   </article>;
 }
 
-function HomeCardsPanel({ categories, cards, previews, onSelect, onSave, busy }: { categories: Named[]; cards: Record<string, string>; previews: Record<string, string>; onSelect: (slug: string, file?: File) => void; onSave: (slug: string) => void; busy: boolean }) {
+function HomeCardsPanel({ categories, cards, files, previews, onSelect, onSave, onRemove, busy }: { categories: Named[]; cards: Record<string, string>; files: Record<string, File>; previews: Record<string, string>; onSelect: (slug: string, file?: File) => void; onSave: (slug: string) => void; onRemove: (slug: string) => void; busy: boolean }) {
   const orderedCategories = [...categories].sort((a, b) => {
     const aOrder = HOME_CARD_ORDER.indexOf(a.slug);
     const bOrder = HOME_CARD_ORDER.indexOf(b.slug);
     return (aOrder < 0 ? HOME_CARD_ORDER.length : aOrder) - (bOrder < 0 ? HOME_CARD_ORDER.length : bOrder) || a.name.localeCompare(b.name);
   });
-  return <section className="admin-panel admin-home-cards-panel"><PanelTitle title="Homepage category images" caption="Update the four homepage category images. The same four cards appear on the website and app."/><div className="admin-home-card-grid">{orderedCategories.map((card) => {
+  return <section className="admin-panel admin-home-cards-panel"><PanelTitle title="Manage the four homepage category images" caption="Upload a new image, replace the current image, or remove a custom image to restore the default. Changes appear on the website and app."/><div className="admin-home-card-grid">{orderedCategories.map((card) => {
     const cardName = HOME_CARD_LABELS[card.slug] ?? card.name;
-    const imageUrl = cards[card.slug] ? `${API_ORIGIN()}${cards[card.slug]}` : HOME_CARD_DEFAULTS[card.slug] ?? "";
+    const savedImage = cards[card.slug] ?? "";
+    const isLegacyLocalUpload = savedImage.startsWith("/uploads/");
+    const imageUrl = savedImage && !isLegacyLocalUpload ? (/^https?:\/\//i.test(savedImage) ? savedImage : `${API_ORIGIN()}${savedImage}`) : HOME_CARD_DEFAULTS[card.slug] ?? "";
+    const defaultImage = HOME_CARD_DEFAULTS[card.slug] ?? "";
     const preview = previews[card.slug] ?? imageUrl;
-    return <article className="admin-home-card-editor" key={card.slug}><div className="admin-home-card-preview">{preview ? <Image src={preview} alt={`${cardName} category card preview`} fill unoptimized/> : <span aria-hidden="true">Image</span>}</div><div className="admin-home-card-copy"><div><h3>{cardName}</h3><p>{previews[card.slug] ? "New image ready to publish" : cards[card.slug] ? "Custom homepage image" : HOME_CARD_DEFAULTS[card.slug] ? "Current default image" : "No image uploaded"}</p></div><label className="admin-home-card-picker">Choose image<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => onSelect(card.slug, event.currentTarget.files?.[0])}/></label><button className="admin-primary" type="button" disabled={busy || !previews[card.slug]} onClick={() => onSave(card.slug)}>{busy ? "Uploading..." : "Upload & publish"}</button><small>JPG, PNG, WebP, or AVIF - max 5 MB</small></div></article>;
+    return <article className="admin-home-card-editor" key={card.slug}><div className="admin-home-card-preview">{preview ? <Image src={preview} alt={`${cardName} category card preview`} fill unoptimized onError={(event) => { const fallback = defaultImage ? new URL(defaultImage, window.location.href).href : ""; if (fallback && event.currentTarget.src !== fallback) event.currentTarget.src = fallback; else event.currentTarget.style.visibility = "hidden"; }}/> : <span aria-hidden="true">Image</span>}</div><div className="admin-home-card-copy"><div><h3>{cardName}</h3><p>{previews[card.slug] ? `Selected: ${files[card.slug]?.name ?? "image"}` : isLegacyLocalUpload ? "Saved file is missing from the live server; upload a replacement" : cards[card.slug] ? "Custom homepage image" : HOME_CARD_DEFAULTS[card.slug] ? "Current default image" : "No image uploaded"}</p></div><label className="admin-home-card-picker">{files[card.slug] ? "Change selected image" : cards[card.slug] ? "Choose replacement" : "Choose image"}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => { onSelect(card.slug, event.currentTarget.files?.[0]); event.currentTarget.value = ""; }}/></label><div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}><button className="admin-primary" type="button" disabled={busy || !files[card.slug]} onClick={() => onSave(card.slug)}>{busy ? "Uploading..." : files[card.slug] ? "Upload & publish" : "Choose an image first"}</button>{cards[card.slug] && <button className="admin-danger" type="button" disabled={busy} onClick={() => onRemove(card.slug)}>Delete image</button>}{previews[card.slug] && !cards[card.slug] && <button className="admin-secondary" type="button" disabled={busy} onClick={() => onRemove(card.slug)}>Cancel</button>}</div><small>JPG, PNG, WebP, or AVIF · max 5 MB</small></div></article>;
   })}{orderedCategories.length === 0 && <Empty>Add and enable a category to manage its homepage image.</Empty>}</div></section>;
 }
 function HomeOfferPostersPanel({ posters, busy, onUpload, onDelete, onUpdate, onReorder }: { posters: HomeOfferPoster[]; busy: boolean; onUpload: (files: File[]) => void; onDelete: (id: string) => void; onUpdate: (id: string, value: { title: string; startsAt: string | null; endsAt: string | null; isActive: boolean }) => void; onReorder: (ids: string[]) => void }) {

@@ -342,6 +342,15 @@ export class AdminService {
     return (await this.prisma.homeCategoryCard.findUnique({ where: { slug }, select: { imagePublicId: true } }))?.imagePublicId ?? null;
   }
 
+  async removeHomeCategoryCardImage(actorId: string, slug: string) {
+    const current = await this.prisma.homeCategoryCard.findUnique({ where: { slug } });
+    if (current) {
+      await this.prisma.homeCategoryCard.delete({ where: { slug } });
+      await this.prisma.auditEvent.create({ data: { actorId, action: 'HOME_CATEGORY_CARD_IMAGE_REMOVED', entityType: 'HomeCategoryCard', entityId: slug, before: { imageUrl: current.imageUrl, imagePublicId: current.imagePublicId }, after: { imageUrl: null } } });
+    }
+    return { slug, removed: Boolean(current), imagePublicId: current?.imagePublicId ?? null };
+  }
+
   async homeOfferPosters() {
     const setting = await this.prisma.platformSetting.findUnique({ where: { key: HOME_OFFER_POSTER_SETTING_KEY }, select: { value: true } });
     return readHomeOfferPosters(setting?.value);
