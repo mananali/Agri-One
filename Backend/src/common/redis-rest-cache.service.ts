@@ -75,7 +75,7 @@ export class RedisRestCacheService {
         1,
         key,
         ttlSeconds,
-      ], 500);
+      ]);
       const count = Number(result);
       if (!Number.isSafeInteger(count) || count < 1) throw new Error('Unexpected Redis rate-limit response');
       this.rateLimitUnavailableUntil = 0;

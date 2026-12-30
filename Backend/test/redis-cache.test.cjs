@@ -40,6 +40,21 @@ test('Redis command tolerates a cold response longer than 500 ms', async () => {
   assert.equal(await cache.ping(), true);
 });
 
+test('Redis rate-limit command tolerates a cold response longer than 500 ms', async () => {
+  const cache = makeCache();
+  global.fetch = async (_url, options) => new Promise((resolve, reject) => {
+    const command = JSON.parse(options.body);
+    assert.equal(command[0], 'EVAL');
+    const timer = setTimeout(() => resolve(response(1)), 600);
+    options.signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(options.signal.reason);
+    }, { once: true });
+  });
+
+  assert.equal(await cache.incrementRateLimit('agri-one:test:rate-limit', 60), 1);
+});
+
 test('Redis failure opens the 30-second circuit and recovery resumes commands', async () => {
   const cache = makeCache();
   let now = 1_000;
