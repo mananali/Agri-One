@@ -75,6 +75,7 @@ export class AdminController {
   @Patch('users/:id/permissions') setUserPermissions(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminPermissionsDto) { return this.admin.setUserPermissions(req.user.sub, id, dto); }
   @Patch('suppliers/:id/permissions') setSupplierPermissions(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: SupplierPermissionsDto) { return this.admin.setSupplierPermissions(req.user.sub, id, dto); }
   @Get('orders') orders(@Query() query: AdminListQueryDto) { return this.admin.orders(query); }
+  @Delete('orders/:id/confirmed-list') removeConfirmedOrder(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.admin.removeConfirmedOrder(req.user.sub, id); }
   @Patch('orders/:id/delivery-address') updateOrderDeliveryAddress(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminOrderDeliveryAddressDto) { return this.admin.updateOrderDeliveryAddress(req.user.sub, id, dto); }
   @Patch('orders/:id/status') setOrderStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: AdminOrderStatusDto) { return this.admin.setOrderStatus(req.user.sub, id, dto); }
   @Post('orders/:id/images') @UseInterceptors(FilesInterceptor('images', 8, imageUploadOptions(8)))

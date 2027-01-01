@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 
 export class PurchaseOrderLineDto {
   @IsString() @MaxLength(100) productId!: string;
@@ -79,15 +79,15 @@ export class CreateStaffDto {
   @IsString() @MaxLength(120) name!: string;
   @IsString() @Matches(/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$/) username!: string;
   @IsOptional() @Matches(/^\+?[0-9]{10,15}$/) phone?: string;
-  @IsString() @Matches(/^(?=.*\d).{5,128}$/) password!: string;
+  @IsString() @MinLength(3) @MaxLength(72) password!: string;
   @IsIn(['ADMIN', 'WAREHOUSE', 'DELIVERY', 'FINANCE', 'SUPPORT']) role!: 'ADMIN' | 'WAREHOUSE' | 'DELIVERY' | 'FINANCE' | 'SUPPORT';
-  @IsOptional() @IsArray() @ArrayUnique() @IsIn(['CATALOG', 'RETAILERS', 'ORDERS', 'INVENTORY', 'FINANCE', 'DELIVERY', 'REPORTS', 'NOTIFICATIONS', 'SETTINGS', 'USERS', 'PURCHASING', 'STAFF', 'ACTIVITY'], { each: true }) permissions?: string[];
+  @IsOptional() @IsArray() @ArrayUnique() @IsIn(['DASHBOARD', 'PRODUCTS', 'RETURNS', 'SUPPORT', 'PROMOTIONS', 'CATALOG', 'RETAILERS', 'ORDERS', 'INVENTORY', 'FINANCE', 'DELIVERY', 'REPORTS', 'NOTIFICATIONS', 'SETTINGS', 'USERS', 'PURCHASING', 'STAFF', 'ACTIVITY'], { each: true }) permissions?: string[];
 }
 
 export class UpdateStaffCredentialsDto {
   @IsOptional() @IsString() @MaxLength(120) name?: string;
   @IsOptional() @IsString() @Matches(/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$/) username?: string;
-  @IsOptional() @IsString() @Matches(/^(?=.*\d).{5,128}$/) password?: string;
+  @IsOptional() @IsString() @MinLength(3) @MaxLength(72) password?: string;
   @IsOptional() @IsString() @Matches(/^$|^\+?[0-9]{10,15}$/) phone?: string;
   @IsOptional() @IsIn(['ADMIN', 'WAREHOUSE', 'DELIVERY', 'FINANCE', 'SUPPORT']) role?: 'ADMIN' | 'WAREHOUSE' | 'DELIVERY' | 'FINANCE' | 'SUPPORT';
 }

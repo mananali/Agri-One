@@ -1,7 +1,9 @@
 import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Roles } from '../../common/auth.decorator';
+import { Public, Roles } from '../../common/auth.decorator';
 import type { AuthenticatedRequest } from '../../common/auth.types';
+import type { Request } from 'express';
+import { AuthRateLimitService } from '../auth/auth-rate-limit.service';
 import { CheckoutDto, CreateReturnRequestDto, FulfillmentDecisionDto, ReplaceRetailerCartDto } from './orders.dto';
 import { DeliveryAddressDto, UpdateDeliveryAddressDto } from './account.dto';
 import { OrdersService } from './orders.service';
@@ -11,10 +13,16 @@ import { StatementQueryDto } from './statement.dto';
 @ApiBearerAuth()
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(private readonly orders: OrdersService, private readonly rateLimit: AuthRateLimitService) {}
   @Post('checkout') @Roles('RETAILER')
   @ApiOperation({ summary: 'Place a retailer order; reserves stock and splits fulfillment by seller and source' })
   checkout(@Req() request: AuthenticatedRequest, @Body() dto: CheckoutDto, @Headers('idempotency-key') idempotencyKey?: string) { return this.orders.checkout(request.user, dto, idempotencyKey); }
+  @Post('guest-checkout') @Public()
+  @ApiOperation({ summary: 'Place a cash-on-delivery website order without an account' })
+  async guestCheckout(@Req() request: Request, @Body() dto: CheckoutDto, @Headers('idempotency-key') idempotencyKey?: string) {
+    await this.rateLimit.checkGuestCheckout(request.ip || 'unknown');
+    return this.orders.guestCheckout(dto, idempotencyKey);
+  }
   @Get('cart') @Roles('RETAILER')
   @ApiOperation({ summary: 'Get the signed-in retailer organization cart with live offer details' })
   cart(@Req() request: AuthenticatedRequest) { return this.orders.getCart(request.user); }

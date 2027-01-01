@@ -11,6 +11,8 @@ export type CatalogOffer = {
   availableStock?: number;
   minimumOrderQuantity?: number;
   seller?: { name: string };
+  imageUrl?: string | null;
+  piecesPerCase?: number | null;
 };
 
 export type CatalogRecord = {
@@ -103,9 +105,19 @@ export function toMarketplaceProduct(record: CatalogRecord): MarketplaceProduct 
     name: record.name,
     brand: record.brand?.name ?? offer?.seller?.name ?? "Agri-One",
     category: record.category.name,
-    pack: [record.packSize, record.unit].filter(Boolean).join(" ") || "Available pack",
+    pack: [offer?.packSize ?? record.packSize, offer?.unit ?? record.unit].filter(Boolean).join(" ") || "Available pack",
     price,
     mrp,
+    variants: sortedOffers.map((item) => ({
+      offerId: item.id,
+      pack: [item.packSize ?? record.packSize, item.unit ?? record.unit].filter(Boolean).join(" ") || "Available pack",
+      price: Number(item.price ?? 0),
+      mrp: Number(item.mrp ?? item.price ?? 0),
+      availableStock: Number(item.availableStock ?? 0),
+      minimumOrderQuantity: Number(item.minimumOrderQuantity ?? 1),
+      imageUrl: item.imageUrl,
+      piecesPerCase: item.piecesPerCase,
+    })),
     rating: 0,
     reviews: "New",
     badge: availableOffer ? "In stock" : "Unavailable",

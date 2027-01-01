@@ -48,7 +48,7 @@ export class AuthService {
     const developmentAdminEmail = this.config.get<string>('NODE_ENV') === 'production' ? 'admin@agri-one.local' : 'codeenv@agri-one.local';
     const email = isAdminAlias ? configuredAdminEmail || developmentAdminEmail : isCodeEnv ? 'codeenv@agri-one.local' : normalizedIdentifier;
     const user = usernameUser ?? await this.prisma.user.findUnique({ where: { email }, include: { organization: true } });
-    if (isAdminAlias && user?.role !== UserRole.ADMIN) throw new UnauthorizedException('Email or password is incorrect');
+    if (isAdminAlias && !usernameUser && user?.role !== UserRole.ADMIN) throw new UnauthorizedException('Email or password is incorrect');
     const password = user?.email === 'codeenv@agri-one.local' && user.role === UserRole.ADMIN ? dto.password.toLowerCase() : dto.password;
     if (!user || !(await compare(password, user.passwordHash)) || user.status !== 'ACTIVE') {
       throw new UnauthorizedException('Email or password is incorrect');

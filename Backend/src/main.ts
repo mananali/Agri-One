@@ -17,7 +17,7 @@ function isPrivateDevelopmentOrigin(origin: string) {
     const url = new URL(origin);
     const hostname = url.hostname.toLowerCase();
     if ((hostname.endsWith('.exp.direct') || hostname.endsWith('.expo.dev')) && url.protocol === 'https:') return true;
-    if (url.protocol !== 'http:' || !['', '3000', '3001', '8081', '8082'].includes(url.port)) return false;
+    if (url.protocol !== 'http:' || !['', '3000', '3001', '8081', '8082', '8085'].includes(url.port)) return false;
     if (hostname === 'localhost') return true;
 
     const octets = hostname.split('.').map(Number);

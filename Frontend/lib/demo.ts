@@ -12,14 +12,7 @@ export type Product = {
   color: string;
 };
 
-export const products: Product[] = [
-  { id: 1, name: "Water Soluble NPK 19:19:19", brand: "IFFCO", category: "Fertilizers", pack: "1 kg pack", mrp: 620, price: 485, moq: 10, stock: "In stock", source: "Marketplace supplier", color: "mint" },
-  { id: 2, name: "Hybrid Tomato Seeds", brand: "Mahyco", category: "Seeds", pack: "10 g pack", mrp: 450, price: 340, moq: 5, stock: "In stock", source: "Agri-One wholesale", color: "yellow" },
-  { id: 3, name: "Neem Based Crop Care", brand: "T. Stanes", category: "Crop protection", pack: "1 litre", mrp: 890, price: 720, moq: 4, stock: "Low stock", source: "Marketplace supplier", color: "blue" },
-  { id: 4, name: "Premium Bio Fertilizer", brand: "Multiplex", category: "Bio inputs", pack: "500 ml bottle", mrp: 340, price: 265, moq: 12, stock: "In stock", source: "Agri-One wholesale", color: "green" },
-  { id: 5, name: "Micronutrient Mix", brand: "Coromandel", category: "Micronutrients", pack: "1 kg pouch", mrp: 510, price: 395, moq: 8, stock: "In stock", source: "Marketplace supplier", color: "lilac" },
-  { id: 6, name: "Drip Irrigation Starter Kit", brand: "Jain Irrigation", category: "Equipment", pack: "1 set", mrp: 2450, price: 1980, moq: 2, stock: "In stock", source: "Agri-One wholesale", color: "orange" },
-];
+export const products: Product[] = [];
 
 export type PortalConfig = { label: string; subtitle: string; icon: string; menu: string[] };
 

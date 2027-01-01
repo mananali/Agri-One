@@ -93,12 +93,13 @@ export class RedisRestCacheService {
 
   async invalidateCatalog(): Promise<void> {
     if (!this.canUseRedis()) return;
-    for (const pattern of [
-      'agri-one:v1:catalog:products:*',
-      'agri-one:v1:catalog:product:*',
-      'agri-one:v1:catalog:categories:*',
-      'agri-one:v1:catalog:brands:*',
-    ]) {
+    try { await this.deleteMatching('agri-one:v1:catalog:*'); }
+    catch (error) { this.warnUnavailable(error); }
+  }
+
+  async invalidateProductAvailability(): Promise<void> {
+    if (!this.canUseRedis()) return;
+    for (const pattern of ['agri-one:v1:catalog:products:*', 'agri-one:v1:catalog:product:*', 'agri-one:v1:catalog:homepage-top-selling:*']) {
       try { await this.deleteMatching(pattern); }
       catch (error) { this.warnUnavailable(error); }
     }

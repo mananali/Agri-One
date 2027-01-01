@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { access } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
+import { GUEST_ORDER_ORGANIZATION_ID } from '../../common/guest-orders';
 import { HOME_OFFER_POSTER_SETTING_KEY, MAX_HOME_OFFER_POSTERS, readHomeOfferPosters, type HomeOfferPoster } from '../../common/home-offer-posters';
 import { HOMEPAGE_HERO_BANNERS_SETTING_KEY, HOMEPAGE_HERO_BANNER_SLOTS, readHomepageHeroBannerOverrides } from '../../common/homepage-hero-banners';
 import { MOBILE_HOME_PRODUCT_SECTIONS_SETTING_KEY, MOBILE_HOME_PRODUCT_SECTION_KEYS, readMobileHomeProductSections, type MobileHomeProductSectionKey } from '../../common/mobile-home-product-sections';
@@ -36,7 +37,7 @@ export class AdminService {
   async overview() {
     const [users, retailers, suppliers, products, pendingProducts, orders, pendingOrganizations, revenue] = await this.prisma.$transaction([
       this.prisma.user.count(),
-      this.prisma.organization.count({ where: { type: OrganizationType.RETAILER } }),
+      this.prisma.organization.count({ where: { type: OrganizationType.RETAILER, id: { not: GUEST_ORDER_ORGANIZATION_ID } } }),
       this.prisma.organization.count({ where: { type: OrganizationType.SUPPLIER } }),
       this.prisma.product.count(),
       this.prisma.product.count({ where: { status: ProductStatus.PENDING_REVIEW } }),
@@ -48,7 +49,7 @@ export class AdminService {
   }
 
   async organizations(query: AdminOrganizationsQueryDto) {
-    const where = { ...(query.type ? { type: query.type } : {}), ...(query.status ? { verificationStatus: query.status } : {}) };
+    const where: Prisma.OrganizationWhereInput = { id: { not: GUEST_ORDER_ORGANIZATION_ID }, ...(query.type ? { type: query.type } : {}), ...(query.status ? { verificationStatus: query.status } : {}) };
     const pageSize = 25;
     const [data, total] = await this.prisma.$transaction([
       this.prisma.organization.findMany({ where, select: { id: true, name: true, type: true, email: true, phone: true, gstin: true, businessLicenseNumber: true, kycDocuments: { select: { id: true, documentType: true, originalName: true, reviewStatus: true } }, shopPinCode: true, shopCity: true, shopDistrict: true, shopState: true, shopNumber: true, shopArea: true, shopLandmark: true, retailerCreditLimit: true, verificationStatus: true, verificationReason: true, createdAt: true, _count: { select: { users: true, kycDocuments: true } } }, orderBy: { createdAt: 'desc' }, skip: (Math.max(1, query.page) - 1) * pageSize, take: pageSize }),
@@ -561,14 +562,26 @@ export class AdminService {
     if (statuses.some((status) => !validStatuses.has(status as OrderStatus))) throw new BadRequestException('status contains an unsupported order status');
     const where: Prisma.CustomerOrderWhereInput = {
       ...(statuses.length === 1 ? { status: statuses[0] as OrderStatus } : statuses.length > 1 ? { status: { in: statuses as OrderStatus[] } } : {}),
+      ...(query.confirmedOnly ? { confirmedListDeletedAt: null } : {}),
       ...(Object.keys(createdAt).length ? { createdAt } : {}),
       ...(query.search ? { OR: [{ orderNumber: { contains: query.search, mode: 'insensitive' } }, { confirmationCode: { contains: query.search } }, { retailer: { name: { contains: query.search, mode: 'insensitive' } } }, { deliveryName: { contains: query.search, mode: 'insensitive' } }] } : {}),
     };
-    const [data, total] = await this.prisma.$transaction([
-      this.prisma.customerOrder.findMany({ where, include: { retailer: { select: { id: true, name: true } }, payments: { orderBy: { createdAt: 'desc' }, take: 1 }, returnRequests: { orderBy: { requestedAt: 'desc' } }, fulfillments: { include: { seller: { select: { id: true, name: true } }, lines: true, shipment: true } } }, orderBy: { createdAt: 'desc' }, skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
-      this.prisma.customerOrder.count({ where }),
-    ]);
+    const skip = (query.page - 1) * query.pageSize;
+    const data = await this.prisma.customerOrder.findMany({ where, include: { retailer: { select: { id: true, name: true } }, payments: { orderBy: { createdAt: 'desc' }, take: 1 }, returnRequests: { orderBy: { requestedAt: 'desc' } }, fulfillments: { include: { seller: { select: { id: true, name: true } }, lines: true, shipment: true } } }, orderBy: { createdAt: 'desc' }, skip, take: query.pageSize });
+    const total = data.length < query.pageSize && (data.length > 0 || skip === 0)
+      ? skip + data.length
+      : await this.prisma.customerOrder.count({ where });
     return { data, pagination: { page: query.page, pageSize: query.pageSize, total, totalPages: Math.ceil(total / query.pageSize) } };
+  }
+
+  async removeConfirmedOrder(actorId: string, id: string) {
+    const current = await this.prisma.customerOrder.findUnique({ where: { id }, select: { id: true, orderNumber: true, status: true, confirmedListDeletedAt: true } });
+    if (!current) throw new NotFoundException('Order not found');
+    if (!new Set<OrderStatus>([OrderStatus.ACCEPTED, OrderStatus.PARTIALLY_DISPATCHED, OrderStatus.DISPATCHED, OrderStatus.DELIVERED]).has(current.status)) throw new ConflictException('Only confirmed orders can be removed from this list');
+    if (current.confirmedListDeletedAt) return { id: current.id, orderNumber: current.orderNumber, removed: true };
+    await this.prisma.customerOrder.update({ where: { id }, data: { confirmedListDeletedAt: new Date() } });
+    await this.auditEvent(actorId, 'CONFIRMED_ORDER_REMOVED_FROM_LIST', 'CustomerOrder', id, { orderNumber: current.orderNumber, status: current.status });
+    return { id: current.id, orderNumber: current.orderNumber, removed: true };
   }
 
   async addOrderImages(actorId: string, id: string, images: { secureUrl: string; publicId: string }[]) {
@@ -685,7 +698,8 @@ export class AdminService {
 
   deliveries() {
     return this.prisma.shipment.findMany({
-      include: { carrier: { select: { id: true, name: true } }, assignedUser: { select: { id: true, name: true } }, events: { orderBy: { occurredAt: 'desc' }, take: 5 }, fulfillmentOrder: { include: { customerOrder: { select: { id: true, orderNumber: true, deliveryName: true, deliveryPhone: true, deliveryAddress: true, deliveryDistrict: true, deliveryPinCode: true } }, seller: { select: { name: true } } } } },
+      where: { fulfillmentOrder: { customerOrder: { status: { in: [OrderStatus.ACCEPTED, OrderStatus.PARTIALLY_DISPATCHED, OrderStatus.DISPATCHED, OrderStatus.DELIVERED] } } } },
+      select: { id: true, status: true, trackingNumber: true, assignedUser: { select: { id: true, name: true } }, fulfillmentOrder: { select: { fulfillmentNumber: true, customerOrder: { select: { id: true, orderNumber: true, status: true, deliveryName: true, deliveryPhone: true, deliveryAddress: true, deliveryArea: true, deliveryDistrict: true, deliveryState: true, deliveryPinCode: true, total: true, paymentMethod: true } }, lines: { select: { id: true, productNameSnapshot: true, quantity: true, unitPriceSnapshot: true, lineTotal: true } } } } },
       orderBy: { updatedAt: 'desc' }, take: 200,
     });
   }
@@ -712,9 +726,9 @@ export class AdminService {
     const nextStatus = dto.status as ShipmentStatus;
     if (nextStatus === current.status) return current;
     const allowedNext: Record<ShipmentStatus, ShipmentStatus[]> = {
-      READY_FOR_PICKUP: [ShipmentStatus.PICKED_UP],
+      READY_FOR_PICKUP: [ShipmentStatus.OUT_FOR_DELIVERY],
       PICKED_UP: [ShipmentStatus.IN_TRANSIT, ShipmentStatus.DELIVERY_FAILED, ShipmentStatus.RETURNING],
-      IN_TRANSIT: [ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELIVERY_FAILED, ShipmentStatus.RETURNING],
+      IN_TRANSIT: [ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELIVERED, ShipmentStatus.DELIVERY_FAILED, ShipmentStatus.RETURNING],
       OUT_FOR_DELIVERY: [ShipmentStatus.DELIVERED, ShipmentStatus.DELIVERY_FAILED, ShipmentStatus.RETURNING],
       DELIVERY_FAILED: [ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.RETURNING],
       RETURNING: [ShipmentStatus.RETURNED],
@@ -722,14 +736,21 @@ export class AdminService {
       RETURNED: [],
     };
     if (!allowedNext[current.status].includes(nextStatus)) throw new ConflictException(`Delivery cannot move from ${current.status} to ${nextStatus}`);
-    if (nextStatus === ShipmentStatus.PICKED_UP && current.fulfillmentOrder.source === FulfillmentSource.MARKETPLACE && current.fulfillmentOrder.status !== FulfillmentStatus.ACCEPTED && current.fulfillmentOrder.status !== FulfillmentStatus.PICKING) throw new ConflictException('The supplier must accept this fulfillment before it can be picked up');
-    if (nextStatus === ShipmentStatus.PICKED_UP && current.fulfillmentOrder.source === FulfillmentSource.AGRI_ONE_STOCK && current.fulfillmentOrder.customerOrder.status !== OrderStatus.ACCEPTED) throw new ConflictException('Confirm this Agri-One order before dispatch');
+    if (nextStatus === ShipmentStatus.OUT_FOR_DELIVERY && current.fulfillmentOrder.source === FulfillmentSource.MARKETPLACE && current.fulfillmentOrder.status !== FulfillmentStatus.ACCEPTED && current.fulfillmentOrder.status !== FulfillmentStatus.PICKING) throw new ConflictException('The supplier must accept this fulfillment before it can be sent for delivery');
+    if (nextStatus === ShipmentStatus.OUT_FOR_DELIVERY && current.fulfillmentOrder.source === FulfillmentSource.AGRI_ONE_STOCK && current.fulfillmentOrder.customerOrder.status !== OrderStatus.ACCEPTED && current.fulfillmentOrder.customerOrder.status !== OrderStatus.PARTIALLY_DISPATCHED && current.fulfillmentOrder.customerOrder.status !== OrderStatus.DISPATCHED) throw new ConflictException('Confirm this Agri-One order before dispatch');
     return this.prisma.$transaction(async (tx) => {
       const status = nextStatus;
       const claimed = await tx.shipment.updateMany({ where: { id, status: current.status }, data: { status, trackingNumber: dto.trackingNumber?.trim() || current.trackingNumber, failureReason: status === ShipmentStatus.DELIVERY_FAILED ? dto.failureReason?.trim() || 'Delivery failed' : null, deliveredAt: status === ShipmentStatus.DELIVERED ? new Date() : undefined } });
       if (claimed.count !== 1) throw new ConflictException('Shipment status changed while saving; refresh and retry');
       const updated = await tx.shipment.findUniqueOrThrow({ where: { id } });
       await tx.shipmentEvent.create({ data: { shipmentId: id, status, note: dto.note?.trim() || null } });
+      if (status === ShipmentStatus.OUT_FOR_DELIVERY) {
+        const siblingShipments = await tx.shipment.findMany({ where: { fulfillmentOrder: { customerOrderId: current.fulfillmentOrder.customerOrder.id } }, select: { status: true } });
+        const outForDeliveryCount = siblingShipments.filter((shipment) => shipment.status === ShipmentStatus.OUT_FOR_DELIVERY || shipment.status === ShipmentStatus.DELIVERED).length;
+        if (outForDeliveryCount > 0) {
+          await tx.customerOrder.update({ where: { id: current.fulfillmentOrder.customerOrder.id }, data: { status: outForDeliveryCount === siblingShipments.length ? OrderStatus.DISPATCHED : OrderStatus.PARTIALLY_DISPATCHED } });
+        }
+      }
       if (status === ShipmentStatus.DELIVERED && current.status !== ShipmentStatus.DELIVERED) {
         for (const line of current.fulfillmentOrder.lines) {
           const reserved = await tx.productOffer.updateMany({ where: { id: line.offerId, reservedQuantity: { gte: line.quantity }, stockOnHand: { gte: line.quantity } }, data: { reservedQuantity: { decrement: line.quantity }, stockOnHand: { decrement: line.quantity } } });

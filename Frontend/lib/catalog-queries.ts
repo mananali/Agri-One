@@ -34,6 +34,7 @@ export const catalogQueryKeys = {
 };
 
 const refreshInterval = 120_000;
+const catalogRefreshOptions = { staleTime: refreshInterval, refetchInterval: refreshInterval };
 
 export function useCatalogProductsQuery(options: {
   category?: string;
@@ -47,7 +48,7 @@ export function useCatalogProductsQuery(options: {
     queryKey: catalogQueryKeys.products(category, search),
     queryFn: ({ signal }) => fetchCatalogProducts({ category, search, signal, onProgress: options.onProgress }),
     initialData: options.initialData,
-    refetchInterval: refreshInterval,
+    ...catalogRefreshOptions,
   });
 }
 
@@ -58,42 +59,42 @@ export function useCatalogProductQuery(slug: string, initialData?: MarketplacePr
     initialData,
     enabled: Boolean(slug),
     retry: (count, error) => !(error instanceof Error && error.message.includes("(404)")) && count < 1,
-    refetchInterval: refreshInterval,
+    ...catalogRefreshOptions,
   });
 }
 
 export function useCatalogCategoriesQuery() {
-  return useQuery({ queryKey: catalogQueryKeys.categories, queryFn: ({ signal }) => fetchCatalogCategories(signal), refetchInterval: refreshInterval });
+  return useQuery({ queryKey: catalogQueryKeys.categories, queryFn: ({ signal }) => fetchCatalogCategories(signal), ...catalogRefreshOptions });
 }
 
 export function useCatalogDeliveryPricingQuery() {
-  return useQuery({ queryKey: catalogQueryKeys.deliveryPricing, queryFn: ({ signal }) => fetchCatalogDeliveryPricing(signal), refetchInterval: refreshInterval });
+  return useQuery({ queryKey: catalogQueryKeys.deliveryPricing, queryFn: ({ signal }) => fetchCatalogDeliveryPricing(signal), ...catalogRefreshOptions });
 }
 
 export function useCatalogBrandsQuery() {
-  return useQuery({ queryKey: catalogQueryKeys.brands, queryFn: ({ signal }) => fetchCatalogBrands(signal), refetchInterval: refreshInterval });
+  return useQuery({ queryKey: catalogQueryKeys.brands, queryFn: ({ signal }) => fetchCatalogBrands(signal), ...catalogRefreshOptions });
 }
 
 export function useCatalogPromotionsQuery() {
-  return useQuery({ queryKey: catalogQueryKeys.promotions, queryFn: ({ signal }) => fetchCatalogPromotions(signal), refetchInterval: refreshInterval });
+  return useQuery({ queryKey: catalogQueryKeys.promotions, queryFn: ({ signal }) => fetchCatalogPromotions(signal), ...catalogRefreshOptions });
 }
 
 export function useCatalogHomeCategoryImagesQuery() {
-  return useQuery({ queryKey: catalogQueryKeys.homeCategoryImages, queryFn: ({ signal }) => fetchCatalogHomeCategoryImages(signal), refetchInterval: refreshInterval });
+  return useQuery({ queryKey: catalogQueryKeys.homeCategoryImages, queryFn: ({ signal }) => fetchCatalogHomeCategoryImages(signal), ...catalogRefreshOptions });
 }
 
 export function useCatalogHomePostersQuery() {
-  return useQuery({ queryKey: catalogQueryKeys.homePosters, queryFn: ({ signal }) => fetchCatalogHomeOfferPosters(signal), refetchInterval: refreshInterval });
+  return useQuery({ queryKey: catalogQueryKeys.homePosters, queryFn: ({ signal }) => fetchCatalogHomeOfferPosters(signal), ...catalogRefreshOptions });
 }
 
 export function useCatalogHeroOverridesQuery() {
-  return useQuery({ queryKey: catalogQueryKeys.heroOverrides, queryFn: ({ signal }) => fetchCatalogHomepageHeroBannerOverrides(signal), refetchInterval: refreshInterval });
+  return useQuery({ queryKey: catalogQueryKeys.heroOverrides, queryFn: ({ signal }) => fetchCatalogHomepageHeroBannerOverrides(signal), ...catalogRefreshOptions });
 }
 
 export function useCatalogHomeSectionsQuery() {
-  return useQuery({ queryKey: catalogQueryKeys.homeSections, queryFn: ({ signal }) => fetchCatalogHomeProductSections(signal), refetchInterval: refreshInterval });
+  return useQuery({ queryKey: catalogQueryKeys.homeSections, queryFn: ({ signal }) => fetchCatalogHomeProductSections(signal), ...catalogRefreshOptions });
 }
 
 export function useCatalogTopSellingQuery() {
-  return useQuery<CatalogHomeTopSelling>({ queryKey: catalogQueryKeys.topSelling, queryFn: ({ signal }) => fetchCatalogHomeTopSelling(signal), refetchInterval: refreshInterval });
+  return useQuery<CatalogHomeTopSelling>({ queryKey: catalogQueryKeys.topSelling, queryFn: ({ signal }) => fetchCatalogHomeTopSelling(signal), ...catalogRefreshOptions });
 }

@@ -4,8 +4,8 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const WINDOW_MS = 15 * 60 * 1000;
-const IP_LIMITS = { LOGIN: 60, TEST_LOGIN: 20, OTP_SEND: 20, OTP_RESEND: 20, OTP_VERIFY: 60 } as const;
-const IDENTIFIER_LIMITS = { LOGIN: 10, TEST_LOGIN: 5, OTP_SEND: 3, OTP_RESEND: 3, OTP_VERIFY: 10 } as const;
+const IP_LIMITS = { LOGIN: 60, TEST_LOGIN: 20, OTP_SEND: 20, OTP_RESEND: 20, OTP_VERIFY: 60, GUEST_CHECKOUT: 12 } as const;
+const IDENTIFIER_LIMITS = { LOGIN: 10, TEST_LOGIN: 5, OTP_SEND: 3, OTP_RESEND: 3, OTP_VERIFY: 10, GUEST_CHECKOUT: 12 } as const;
 type AuthRateScope = keyof typeof IP_LIMITS;
 
 @Injectable()
@@ -17,6 +17,10 @@ export class AuthRateLimitService {
 
   async checkLogin(ipAddress: string, identifier: string) {
     await this.check('LOGIN', ipAddress, identifier.trim().toLowerCase(), '/auth/login');
+  }
+
+  async checkGuestCheckout(ipAddress: string) {
+    await this.check('GUEST_CHECKOUT', ipAddress, 'website-guest-orders', '/orders/guest-checkout');
   }
 
   async checkTestLogin(ipAddress: string, phoneNumber: string) {
@@ -61,6 +65,8 @@ export class AuthRateLimitService {
             ? entry.kind === 'identity'
               ? 'Too many verification code requests for this number. Wait 15 minutes before trying again.'
               : 'Too many verification code requests from this connection. Wait 15 minutes before trying again.'
+          : scope === 'GUEST_CHECKOUT'
+            ? 'Too many order attempts from this connection. Wait 15 minutes before trying again.'
             : 'Too many sign-in attempts. Wait before trying again.',
           retryAfterSeconds,
           requestId,

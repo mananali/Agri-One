@@ -11,10 +11,10 @@ import { AdminActivityQueryDto, BusinessExpenseDto, CashAccountTransferDto, Crea
 
 const runFile = promisify(execFile);
 const roleDefaultPermissions: Partial<Record<UserRole, AdminPermission[]>> = {
-  [UserRole.WAREHOUSE]: [AdminPermission.INVENTORY],
+  [UserRole.WAREHOUSE]: [AdminPermission.PRODUCTS],
   [UserRole.DELIVERY]: [AdminPermission.DELIVERY],
   [UserRole.FINANCE]: [AdminPermission.FINANCE],
-  [UserRole.SUPPORT]: [AdminPermission.RETAILERS],
+  [UserRole.SUPPORT]: [AdminPermission.SUPPORT],
 };
 
 @Injectable()

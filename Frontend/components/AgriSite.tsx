@@ -314,7 +314,10 @@ export function ProductArt({ product, compact = false, variant = "card", imageOv
 function ProductCard({ product, onAdded, imageOnly = false, onImageStatus }: { product: MarketplaceProduct; onAdded?: () => void; imageOnly?: boolean; onImageStatus?: (status: "loaded" | "failed") => void }) {
   const [liked, setLiked] = useState(false);
   const outOfStock = ["out of stock", "unavailable"].includes(product.badge.toLowerCase());
-  return <article className={outOfStock ? "agri-product-card is-out-of-stock" : "agri-product-card"}><div className="agri-product-card-image"><Link href={"/products/" + product.slug}><ProductArt product={product} imageOnly={imageOnly} onImageStatus={onImageStatus}/></Link><span className={outOfStock ? "agri-product-badge is-out-of-stock" : "agri-product-badge"}>{outOfStock ? "Out of stock" : "In stock"}</span><button className={liked ? "agri-favorite is-favorite" : "agri-favorite"} onClick={() => setLiked(!liked)} aria-label={liked ? "Remove from wishlist" : "Add to wishlist"}>{liked ? "\u2665" : "\u2661"}</button></div><div className="agri-product-info"><Link href={"/products/" + product.slug}><h3>{product.name}</h3></Link><div className="agri-card-prices"><strong className="agri-card-price">{formatRupees(product.price)}</strong>{product.mrp > product.price && <del>{formatRupees(product.mrp)}</del>}</div><button className="agri-outline-button agri-add-button" disabled={outOfStock} onClick={() => { if (outOfStock) return; addCartItem(product.id, 1, product); onAdded?.(); }}>{outOfStock ? "Out of stock" : "\u{1F6D2}  Add to Cart"}</button></div></article>;
+  const discountPercent = product.mrp > product.price && product.mrp > 0 ? Math.round((1 - product.price / product.mrp) * 100) : 0;
+  const priceNumber = (amount: number) => amount.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const money = (amount: number) => <span className="agri-money" aria-label={`INR ${priceNumber(amount)}`}><span className="agri-money-symbol" aria-hidden="true">₹</span><span>{priceNumber(amount)}</span></span>;
+  return <article className={outOfStock ? "agri-product-card is-out-of-stock" : "agri-product-card"}><div className="agri-product-card-image"><Link href={"/products/" + product.slug}><ProductArt product={product} imageOnly={imageOnly} onImageStatus={onImageStatus}/></Link>{outOfStock ? <span className="agri-product-discount is-unavailable">Out of stock</span> : discountPercent > 0 && <span className="agri-product-discount">{discountPercent}% OFF</span>}<button className={liked ? "agri-favorite is-favorite" : "agri-favorite"} onClick={() => setLiked(!liked)} aria-label={liked ? "Remove from wishlist" : "Add to wishlist"}>{liked ? "\u2665" : "\u2661"}</button></div><div className="agri-product-info"><Link href={"/products/" + product.slug}><h3>{product.name}</h3></Link><div className="agri-card-details"><span className="agri-card-brand"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.1 8 2l6 4.1v7.4H2zM5 13.5V8h6v5.5M5 5.5h.01M8 5.5h.01M11 5.5h.01"/></svg>{product.brand}</span><span className="agri-card-pack">{product.pack}</span></div><div className="agri-card-prices"><strong className="agri-card-price">{money(product.price)}</strong>{product.mrp > 0 && product.mrp >= product.price && <del>{money(product.mrp)}</del>}</div><button className="agri-outline-button agri-add-button" disabled={outOfStock} onClick={() => { if (outOfStock) return; addCartItem(product.id, 1, product); onAdded?.(); }}>{outOfStock ? "Out of stock" : "\u{1F6D2}  Add to Cart"}</button></div></article>;
 }
 
 function SectionHeading({ icon, title, href, action, titleAddon }: { icon: string; title: string; href?: string; action?: string; titleAddon?: string }) {
@@ -514,27 +517,182 @@ export function ProductDetailsPage({ slug, initialProduct }: { slug: string; ini
   const catalogLoading = productQuery.isPending;
   const catalogError = productQuery.error instanceof Error ? productQuery.error.message : "";
   const catalogUnavailable = catalogError.includes("(404)");
+  const [selectedOfferId, setSelectedOfferId] = useState("");
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [selectedCase, setSelectedCase] = useState(false);
+  const [quantity, setQuantity] = useState(1);
+  const [deliveryAddress, setDeliveryAddress] = useState({ district: "", shopName: "", village: "", mobile: "", pinCode: "" });
+  const [isAddressFormOpen, setIsAddressFormOpen] = useState(false);
+  const [isAddressSaved, setIsAddressSaved] = useState(false);
+  const [deliveryMessage, setDeliveryMessage] = useState("");
+  const [tab, setTab] = useState("Description");
+  const [toast, setToast] = useState("");
+
+  useEffect(() => {
+    if (!catalogProduct) return;
+    setSelectedOfferId(catalogProduct.offerId ?? catalogProduct.variants?.[0]?.offerId ?? "");
+    setSelectedImageIndex(0);
+    setSelectedCase(false);
+    setQuantity(1);
+  }, [catalogProduct?.id, catalogProduct?.variants?.length]);
+  useEffect(() => {
+    try {
+      const rawAddress = window.sessionStorage.getItem("agri-one-checkout-address");
+      if (!rawAddress) return;
+      const address = JSON.parse(rawAddress) as { district?: unknown; shopName?: unknown; village?: unknown; mobile?: unknown; pinCode?: unknown };
+      if (![address.district, address.shopName, address.village, address.mobile, address.pinCode].every((value) => typeof value === "string" && value.trim())) return;
+      if (typeof address.pinCode !== "string" || !/^\d{6}$/.test(address.pinCode)) return;
+      if (typeof address.mobile !== "string" || address.mobile.replace(/\D/g, "").length < 10) return;
+      setDeliveryAddress({ district: address.district as string, shopName: address.shopName as string, village: address.village as string, mobile: address.mobile as string, pinCode: address.pinCode });
+      setIsAddressSaved(true);
+    } catch { /* Keep the address form empty if saved details cannot be read. */ }
+  }, []);
   useEffect(() => {
     if (productQuery.data) syncCartProductSnapshots([productQuery.data]);
   }, [productQuery.data]);
   useEffect(() => {
     if (catalogUnavailable) removeUnavailableCartProduct(slug);
   }, [catalogUnavailable, slug]);
-  const [quantity, setQuantity] = useState(1);
-  const [tab, setTab] = useState("Description");
-  const [toast, setToast] = useState("");
+
   if (catalogLoading) return <AgriSite><main className="agri-container agri-details-page"><div className="admin-loading">Loading live product details...</div></main></AgriSite>;
   if (catalogUnavailable) return <AgriSite><main className="agri-container agri-details-page"><div className="agri-empty"><h1>Product unavailable</h1><p>This product is no longer available in the Agri-One catalogue.</p><Link className="agri-primary-button" href="/products">Browse products</Link></div></main></AgriSite>;
   if (catalogError || !catalogProduct) return <AgriSite><main className="agri-container agri-details-page"><div className="agri-empty" role="alert"><h1>Product details are unavailable</h1><p>{catalogError || "This product could not be loaded from the live catalogue."}</p><button className="agri-outline-button" onClick={() => void productQuery.refetch()}>Retry</button></div></main></AgriSite>;
-  const product = catalogProduct;
+
+  const variants = catalogProduct.variants ?? [];
+  const selectedVariant = variants.find((variant) => variant.offerId === selectedOfferId)
+    ?? variants.find((variant) => variant.offerId === catalogProduct.offerId)
+    ?? variants[0];
+  const variantImage = selectedVariant?.imageUrl
+    ? selectedVariant.imageUrl.startsWith("http") ? selectedVariant.imageUrl : getApiOrigin() + selectedVariant.imageUrl
+    : "";
+  const product: MarketplaceProduct = selectedVariant ? {
+    ...catalogProduct,
+    offerId: selectedVariant.offerId,
+    pack: selectedVariant.pack,
+    price: selectedVariant.price,
+    mrp: selectedVariant.mrp,
+    badge: selectedVariant.availableStock >= selectedVariant.minimumOrderQuantity ? "In stock" : "Unavailable",
+    image: variantImage || catalogProduct.image,
+  } : catalogProduct;
   const productDescription = product.description?.trim();
   const hasUsefulProductDescription = Boolean(productDescription && !/^approved product from the agri-one catalogue\.?$/i.test(productDescription));
-  const outOfStock = ["out of stock", "unavailable"].includes(product.badge.toLowerCase());
-  const buy = () => { if (outOfStock) return; addCartItem(product.id, quantity, product); router.push("/cart"); };
-  const productImages = product.images?.length ? product.images : product.image ? [product.image] : [];
+  const productImages = [...new Set([...(variantImage ? [variantImage] : []), ...(product.images?.length ? product.images : product.image ? [product.image] : [])])];
   const selectedImage = productImages[selectedImageIndex] ?? productImages[0];
-  return <AgriSite><main className="agri-container agri-details-page"><button className="agri-back-button" type="button" onClick={() => { if (window.history.length > 1) router.back(); else router.push("/products"); }}><span aria-hidden="true">&#8592;</span> Back</button><section className="agri-detail-card"><div className="agri-detail-visual"><ProductArt product={product} variant="detail" imageOverride={selectedImage}/>{productImages.length > 1 && <div className="agri-detail-thumbs" aria-label="More product photos">{productImages.map((image, index) => { const thumb = optimizeCloudinaryImage(image, 120); return <button className={selectedImageIndex === index ? "is-selected" : ""} type="button" key={`${image}-${index}`} aria-label={`View product photo ${index + 1}`} aria-pressed={selectedImageIndex === index} onClick={() => setSelectedImageIndex(index)}><Image src={thumb} alt={`${product.name} photo ${index + 1}`} width={64} height={56} sizes="64px" loading="lazy" unoptimized={thumb.startsWith("http")}/></button>; })}</div>}</div><div className="agri-detail-copy"><h1>{product.name}</h1><div className="agri-rating"><span>★</span> {product.rating} <small>({product.reviews} reviews)</small></div><div className="agri-detail-price"><strong>{formatRupees(product.price)} <small>/ {product.pack.split(" ").slice(-1)}</small></strong><del>{formatRupees(product.mrp)}</del><b>{Math.round((1 - product.price / product.mrp) * 100)}% OFF</b></div>{hasUsefulProductDescription && <p className="agri-detail-description">{productDescription}</p>}<div className="agri-quantity"><span>Quantity</span><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><b>{quantity}</b><button onClick={() => setQuantity(quantity + 1)}>+</button></div><button className="agri-primary-button agri-detail-add" disabled={outOfStock} onClick={() => { if (outOfStock) return; addCartItem(product.id, quantity, product); setToast("Added to your cart"); window.setTimeout(() => setToast(""), 1600); }}>{outOfStock ? "Out of stock" : "Add to Cart"}</button><button className="agri-outline-button agri-buy-button" disabled={outOfStock} onClick={buy}>▣ &nbsp; Buy Now</button><div className="agri-detail-promises"><span>♧ &nbsp;100% Original Product</span><span>▰ &nbsp;Fast Delivery</span><span>↺ &nbsp;Easy Return</span></div></div></section><section className="agri-product-tabs"><div className="agri-tab-buttons">{["Description", "Specifications", "Reviews"].map((name) => <button className={tab === name ? "is-selected" : ""} key={name} onClick={() => setTab(name)}>{name}</button>)}</div><div className="agri-tab-content">{tab === "Description" ? <p>{product.description} Agri-One sources products from verified sellers for a more confident shopping experience.</p> : tab === "Specifications" ? <div className="agri-spec-table"><span>Brand</span><b>{product.brand}</b><span>Pack size</span><b>{product.pack}</b><span>Category</span><b>{product.category}</b><span>Availability</span><b>{outOfStock ? "Out of stock" : "In stock"}</b></div> : <p>Rated {product.rating} out of 5 by {product.reviews} shoppers. Customer reviews will appear here.</p>}</div><div className="agri-field-photo"/></section><section className="agri-home-section"><SectionHeading icon="🌱" title="You May Also Like" href="/products"/><div className="agri-product-grid agri-related-grid">{relatedProducts.slice(0, 4).map((item) => <ProductCard key={item.id} product={item}/>)}</div></section></main>{toast && <div className="agri-toast">✓ {toast}</div>}</AgriSite>;
+  const casePackCount = selectedVariant?.piecesPerCase && selectedVariant.piecesPerCase > 0 ? selectedVariant.piecesPerCase : 0;
+  const minQuantity = selectedVariant?.minimumOrderQuantity ?? 1;
+  const orderMultiplier = selectedCase && casePackCount ? casePackCount : 1;
+  const outOfStock = selectedVariant
+    ? selectedVariant.availableStock < minQuantity * orderMultiplier
+    : ["out of stock", "unavailable"].includes(product.badge.toLowerCase());
+  const priceNumber = (amount: number) => formatRupees(amount);
+  const changeDeliveryAddress = (field: keyof typeof deliveryAddress, value: string) => {
+    setDeliveryAddress((current) => ({ ...current, [field]: value }));
+    setIsAddressSaved(false);
+    setDeliveryMessage("");
+  };
+  const addSelectedToCart = () => {
+    if (outOfStock) return;
+    addCartItem(product.id, quantity * orderMultiplier, product);
+    setToast("Added to your cart");
+    window.setTimeout(() => setToast(""), 1600);
+  };
+  const buy = () => {
+    if (outOfStock) return;
+    if (!isAddressSaved || isAddressFormOpen) {
+      setIsAddressFormOpen(true);
+      setDeliveryMessage("Add and save your delivery address before continuing to checkout.");
+      return;
+    }
+    addCartItem(product.id, quantity * orderMultiplier, product);
+    router.push("/checkout");
+  };
+
+  return <AgriSite>
+    <main className="agri-container agri-details-page">
+      <button className="agri-back-button" type="button" onClick={() => { if (window.history.length > 1) router.back(); else router.push("/products"); }}><span aria-hidden="true">&#8592;</span> Back</button>
+      <section className="agri-detail-card">
+        <div className={`agri-detail-gallery ${productImages.length > 1 ? "has-thumbnails" : "is-single-image"}`}>
+          {productImages.length > 1 && <div className="agri-detail-thumb-rail" aria-label="Product photos">
+            {productImages.map((image, index) => {
+              const thumb = optimizeCloudinaryImage(image, 140);
+              return <button className={selectedImageIndex === index ? "is-selected" : ""} type="button" key={image + index} aria-label={"View product photo " + (index + 1)} aria-pressed={selectedImageIndex === index} onClick={() => setSelectedImageIndex(index)}>
+                <Image src={thumb} alt={product.name + " photo " + (index + 1)} width={88} height={88} sizes="88px" loading="lazy" unoptimized={thumb.startsWith("http")}/>
+              </button>;
+            })}
+          </div>}
+          <div className="agri-detail-main-image">
+            {selectedImage ? <Image key={`${product.id}-${selectedVariant?.offerId ?? "product"}-${selectedImage}`} className="agri-detail-full-photo" src={optimizeCloudinaryImage(selectedImage, 1200)} alt={product.imageAlt || product.name} width={1200} height={1200} sizes="(max-width: 1100px) 96vw, 48vw" priority unoptimized={selectedImage.startsWith("http")}/> : <ProductArt product={product} variant="detail"/>}
+            {productImages.length > 1 && <>
+              <button className="agri-detail-image-arrow is-prev" type="button" aria-label="Previous product image" onClick={() => setSelectedImageIndex((selectedImageIndex - 1 + productImages.length) % productImages.length)}>&#8249;</button>
+              <button className="agri-detail-image-arrow is-next" type="button" aria-label="Next product image" onClick={() => setSelectedImageIndex((selectedImageIndex + 1) % productImages.length)}>&#8250;</button>
+            </>}
+          </div>
+        </div>
+        <div className="agri-detail-copy">
+          <h1>{product.name}</h1>
+          <p className="agri-detail-brand">{product.brand}</p>
+          {hasUsefulProductDescription && <p className="agri-detail-description">{productDescription}</p>}
+          <form className="agri-delivery-check" onSubmit={(event) => {
+            event.preventDefault();
+            const complete = Object.values(deliveryAddress).every((value) => value.trim()) && deliveryAddress.mobile.replace(/\D/g, "").length >= 10 && /^\d{6}$/.test(deliveryAddress.pinCode);
+            if (complete) {
+              setIsAddressSaved(true);
+              setIsAddressFormOpen(false);
+              setDeliveryMessage("Address saved.");
+              try { window.sessionStorage.setItem("agri-one-checkout-address", JSON.stringify(deliveryAddress)); } catch { /* Keep this form usable when storage is unavailable. */ }
+            } else setDeliveryMessage("Enter all address details, a valid 10-digit mobile number and a 6-digit PIN code.");
+          }}>
+            <details className="agri-address-details" open={isAddressFormOpen} onToggle={(event) => { const nextOpen = event.currentTarget.open; setIsAddressFormOpen(nextOpen); if (nextOpen) setDeliveryMessage(""); }}>
+              <summary className="agri-delivery-heading"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg> Check delivery address</span><b>{isAddressSaved ? "Edit Address" : "Add Address"}</b></summary>
+            <div className="agri-delivery-fields">
+              <label>District<input required minLength={2} maxLength={100} placeholder="Enter district" value={deliveryAddress.district} onChange={(event) => changeDeliveryAddress("district", event.target.value)}/></label>
+              <label>Shop name<input required minLength={2} maxLength={120} placeholder="Enter shop name" value={deliveryAddress.shopName} onChange={(event) => changeDeliveryAddress("shopName", event.target.value)}/></label>
+              <label>Village<input required minLength={2} maxLength={100} placeholder="Enter village" value={deliveryAddress.village} onChange={(event) => changeDeliveryAddress("village", event.target.value)}/></label>
+              <label>Mobile number<input required type="tel" inputMode="tel" minLength={10} maxLength={15} autoComplete="tel" placeholder="Enter mobile number" value={deliveryAddress.mobile} onChange={(event) => changeDeliveryAddress("mobile", event.target.value.replace(/[^\d+ -]/g, ""))}/></label>
+              <label>PIN Code<input required inputMode="numeric" autoComplete="postal-code" maxLength={6} pattern="[0-9]{6}" placeholder="Enter 6-digit PIN code" value={deliveryAddress.pinCode} onChange={(event) => setDeliveryAddress({ ...deliveryAddress, pinCode: event.target.value.replace(/\D/g, "").slice(0, 6) })}/></label>
+            </div>
+            {isAddressFormOpen && <button className="agri-address-save" type="submit">Save Address</button>}
+            {deliveryMessage && <small role="status">{deliveryMessage}</small>}
+            </details>
+            {isAddressSaved && !isAddressFormOpen && <div className="agri-delivery-saved" role="status"><span><small>District</small><b title={deliveryAddress.district}>{deliveryAddress.district}</b></span><span><small>Shop name</small><b title={deliveryAddress.shopName}>{deliveryAddress.shopName}</b></span><span><small>Village</small><b title={deliveryAddress.village}>{deliveryAddress.village}</b></span><span><small>Mobile number</small><b title={deliveryAddress.mobile}>{deliveryAddress.mobile}</b></span><span><small>PIN Code</small><b title={deliveryAddress.pinCode}>{deliveryAddress.pinCode}</b></span></div>}
+          </form>
+          {variants.length > 0 && <section className="agri-detail-size-section" aria-label="Choose product size">
+            <h2>SIZE</h2>
+            <div className="agri-detail-size-grid">
+              {variants.map((variant) => {
+                const available = variant.availableStock >= variant.minimumOrderQuantity;
+                return <button className={variant.offerId === selectedVariant?.offerId ? "is-selected" : ""} type="button" key={variant.offerId} disabled={!available} aria-pressed={variant.offerId === selectedVariant?.offerId} onClick={() => { setSelectedOfferId(variant.offerId); setSelectedCase(false); setQuantity(variant.minimumOrderQuantity); setSelectedImageIndex(0); }}>
+                  <strong>{variant.pack}</strong><b>{priceNumber(variant.price)}</b>
+                  {!available && <small>Out of stock</small>}
+                </button>;
+              })}
+            </div>
+          </section>}
+          {casePackCount > 0 && <section className="agri-detail-case-section" aria-label="Choose case pack">
+            <h2>CASE</h2>
+            <button className={selectedCase ? "is-selected" : ""} type="button" onClick={() => { setSelectedCase(!selectedCase); setQuantity(1); }} disabled={selectedVariant!.availableStock < casePackCount}>
+              <strong>{casePackCount + " Nos"}</strong><b>{priceNumber(product.price * casePackCount)}</b>
+            </button>
+          </section>}
+          <div className="agri-detail-purchase-row">
+            <div className="agri-detail-quantity"><span>Quantity</span><button type="button" aria-label="Decrease quantity" onClick={() => setQuantity(Math.max(minQuantity, quantity - 1))}>&#8722;</button><b>{quantity}</b><button type="button" aria-label="Increase quantity" onClick={() => setQuantity(quantity + 1)}>+</button></div>
+            <div className="agri-detail-actions">
+              <button className="agri-primary-button agri-detail-add" type="button" disabled={outOfStock} onClick={addSelectedToCart}>{outOfStock ? "Out of stock" : "Add to Cart"}</button>
+              <button className="agri-outline-button agri-buy-button" type="button" disabled={outOfStock || !isAddressSaved || isAddressFormOpen} onClick={buy}>Buy Now</button>
+            </div>
+            {!isAddressSaved && <small className="agri-checkout-address-message">Save your delivery address above to enable Buy Now.</small>}
+          </div>
+          <div className="agri-detail-promises"><span><b aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></b><strong>Genuine Product</strong><small>100% original</small></span><span><b aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10V6z"/><path d="m9 12 2 2 4-4"/></svg></b><strong>Secure Payments</strong><small>Multiple payment options</small></span><span><b aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h11v12H3zM14 10h4l3 3v5h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></b><strong>Fast Delivery</strong><small>Across India</small></span></div>
+        </div>
+      </section>
+      <section className="agri-product-tabs">
+        <div className="agri-tab-buttons">{["Description", "Specifications", "Reviews"].map((name) => <button className={tab === name ? "is-selected" : ""} key={name} onClick={() => setTab(name)}>{name}</button>)}</div>
+        <div className="agri-tab-content">{tab === "Description" ? <p>{product.description} Agri-One sources products from verified sellers for a more confident shopping experience.</p> : tab === "Specifications" ? <div className="agri-spec-table"><span>Brand</span><b>{product.brand}</b><span>Pack size</span><b>{product.pack}</b><span>Category</span><b>{product.category}</b><span>Availability</span><b>{outOfStock ? "Out of stock" : "In stock"}</b></div> : <p>Rated {product.rating} out of 5 by {product.reviews} shoppers. Customer reviews will appear here.</p>}</div>
+      </section>
+      <section className="agri-home-section"><SectionHeading icon="??" title="You May Also Like" href="/products"/><div className="agri-product-grid agri-related-grid">{relatedProducts.map((item) => <ProductCard key={item.id} product={item}/>)}</div></section>
+    </main>
+    {toast && <div className="agri-toast">? {toast}</div>}
+  </AgriSite>;
 }
 
 export function CartPage() {
@@ -554,7 +712,6 @@ export function CheckoutPage() {
   const [placed, setPlaced] = useState("");
   const [placedOrderId, setPlacedOrderId] = useState("");
   const [placedTotal, setPlacedTotal] = useState(0);
-  const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [deliveryName, setDeliveryName] = useState("");
@@ -562,9 +719,28 @@ export function CheckoutPage() {
   const [deliveryArea, setDeliveryArea] = useState("");
   const [deliveryDistrict, setDeliveryDistrict] = useState("");
   const [deliveryPinCode, setDeliveryPinCode] = useState("");
+  const [hasCheckoutAddress, setHasCheckoutAddress] = useState(false);
+  const [isCheckoutAddressEditing, setIsCheckoutAddressEditing] = useState(true);
+  const [checkoutAddressMessage, setCheckoutAddressMessage] = useState("");
 
   const orderAttempt = useRef<{ signature: string; key: string } | null>(null);
-  useEffect(() => { queueMicrotask(() => setToken(window.sessionStorage.getItem("agri-one-access-token") ?? "")); }, []);
+  useEffect(() => {
+    try {
+      const rawAddress = window.sessionStorage.getItem("agri-one-checkout-address");
+      if (!rawAddress) return;
+      const address = JSON.parse(rawAddress) as { district?: unknown; shopName?: unknown; village?: unknown; mobile?: unknown; pinCode?: unknown };
+      if (typeof address.shopName === "string") setDeliveryName(address.shopName);
+      if (typeof address.mobile === "string") setDeliveryPhone(address.mobile);
+      if (typeof address.village === "string") setDeliveryArea(address.village);
+      if (typeof address.district === "string") setDeliveryDistrict(address.district);
+      if (typeof address.pinCode === "string") setDeliveryPinCode(address.pinCode);
+      const completeAddress = [address.shopName, address.mobile, address.village, address.district, address.pinCode].every((value) => typeof value === "string" && value.trim())
+        && typeof address.mobile === "string" && address.mobile.replace(/\D/g, "").length >= 10
+        && typeof address.pinCode === "string" && /^\d{6}$/.test(address.pinCode);
+      setHasCheckoutAddress(completeAddress);
+      setIsCheckoutAddressEditing(!completeAddress);
+    } catch { /* Leave address fields empty if the saved checkout details are invalid. */ }
+  }, []);
   const items = cart.map((line) => ({ line, product: getCartProduct(line.id) })).filter((item): item is { line: CartLine; product: MarketplaceProduct } => Boolean(item.product));
   const deliveryPricingQuery = useCatalogDeliveryPricingQuery();
   const promotionsQuery = useCatalogPromotionsQuery();
@@ -587,10 +763,22 @@ export function CheckoutPage() {
   const canShowEstimate = deliveryPricingQuery.isSuccess && promotionsQuery.isSuccess;
   const orderTotal = estimate.discountedSubtotal + estimate.tax + (deliveryFee ?? 0);
 
+  const saveCheckoutAddress = () => {
+    if (deliveryName.trim().length < 2 || deliveryArea.trim().length < 2 || deliveryDistrict.trim().length < 2 || deliveryPhone.replace(/\D/g, "").length < 10 || !/^\d{6}$/.test(deliveryPinCode)) {
+      setCheckoutAddressMessage("Enter all address details, a valid 10-digit mobile number and a 6-digit PIN code.");
+      return;
+    }
+    setHasCheckoutAddress(true);
+    setIsCheckoutAddressEditing(false);
+    setCheckoutAddressMessage("");
+    try { window.sessionStorage.setItem("agri-one-checkout-address", JSON.stringify({ shopName: deliveryName, mobile: deliveryPhone, village: deliveryArea, district: deliveryDistrict, pinCode: deliveryPinCode })); } catch { /* Keep checkout available when storage is unavailable. */ }
+  };
+
   const placeOrder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
-    if (!token) { setError("Sign in with an approved retailer account before placing an order."); return; }
+    if (!hasCheckoutAddress || isCheckoutAddressEditing) { setError("Save your delivery address before confirming the order."); setCheckoutAddressMessage("Save the address to continue."); return; }
+    if (!items.length) { setError("Your cart is empty. Add a product before confirming the order."); return; }
     if (items.some(({ product }) => !product.offerId)) { setError("Some cart items are no longer linked to an active catalogue offer. Remove them and add the live products again."); return; }
     const payload = { items: items.map(({ line, product }) => ({ offerId: product.offerId!, quantity: line.quantity })), deliveryName, deliveryPhone, deliveryArea, deliveryDistrict, deliveryPinCode };
     const signature = JSON.stringify(payload);
@@ -598,7 +786,7 @@ export function CheckoutPage() {
     orderAttempt.current = attempt;
     setBusy(true);
     try {
-      const response = await fetch(`${API_BASE()}/orders/checkout`, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "Idempotency-Key": attempt.key }, body: JSON.stringify(payload) });
+      const response = await fetch(`${API_BASE()}/orders/guest-checkout`, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", "Idempotency-Key": attempt.key }, body: JSON.stringify(payload) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(Array.isArray(result.message) ? result.message.join(" ") : result.message ?? `Checkout failed (${response.status})`);
       if (typeof result.orderNumber !== "string" || !result.orderNumber.trim() || typeof result.confirmationCode !== "string" || !/^\d{5}$/.test(result.confirmationCode)) throw new Error("The order was created, but its confirmation ID is missing. Retry to retrieve the same order.");
@@ -607,11 +795,14 @@ export function CheckoutPage() {
       setPlacedTotal(Number(result.total));
       orderAttempt.current = null;
       saveCart([]);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not place your order. Please try again."); }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Could not place your order. Please try again.";
+      setError(message);
+    }
     finally { setBusy(false); }
   };
 
-  return <AgriSite><main className="agri-container agri-checkout-page"><div className="agri-breadcrumb agri-checkout-breadcrumb"><Link href="/cart" className="agri-cart-back-link" aria-label="Back to cart" title="Back to cart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6M9 12h12" /></svg></Link></div>{placed && <h1>Order Successful</h1>}{placed ? <section className="agri-order-success"><span>✓</span><h2>Thank you for your order!</h2><p>Your order is confirmed.</p><div className="agri-checkout-order-id"><span>Your Order ID</span><strong>{placedOrderId}</strong></div><p className="agri-checkout-order-reference">Order reference: {placed}</p><p>Order total: {formatRupees(placedTotal)}. Payment processing must be completed separately.</p><Link className="agri-primary-button" href="/products">Continue Shopping →</Link></section> : <form className="agri-checkout-layout" onSubmit={placeOrder}><div className="agri-checkout-main"><section className="agri-checkout-panel"><div className="agri-panel-title"><h2>Delivery Address</h2></div><div className="agri-checkout-fields"><label>Shop name<input id="delivery-name" required minLength={2} maxLength={120} value={deliveryName} onChange={(event) => setDeliveryName(event.target.value)}/></label><label>Phone Number<input required type="tel" autoComplete="tel" placeholder="+91 98765 43210" value={deliveryPhone} onChange={(event) => setDeliveryPhone(event.target.value)}/></label><label>Village / Area<input required minLength={2} maxLength={100} value={deliveryArea} onChange={(event) => setDeliveryArea(event.target.value)}/></label><label>District<input required minLength={2} maxLength={100} value={deliveryDistrict} onChange={(event) => setDeliveryDistrict(event.target.value)}/></label><label>PIN Code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" value={deliveryPinCode} onChange={(event) => setDeliveryPinCode(event.target.value)}/></label></div></section>{error && <div className="admin-error" role="alert">{error}</div>}</div><aside className="agri-order-summary"><h2>Order Summary</h2>{items.map(({ line, product }) => <div className="agri-checkout-item" key={line.id}><ProductArt product={product} compact/><span>{product.name}<small>Qty: {line.quantity}</small></span><b>{formatRupees(product.price * line.quantity)}</b></div>)}{items.length === 0 && <p>Your cart is empty. <Link href="/products">Browse products</Link></p>}<div><span>Items subtotal</span><b>{formatRupees(subtotal)}</b></div>{discountPercent > 0 && <div><span>Promotion discount</span><b>−{formatRupees(subtotal - estimate.discountedSubtotal)}</b></div>}<div><span>GST</span><b>{canShowEstimate ? formatRupees(estimate.tax) : "—"}</b></div><div><span>Delivery</span><b>{deliveryFee === null ? "—" : deliveryFee === 0 ? "Free" : formatRupees(deliveryFee)}</b></div><hr/><div className="agri-summary-total"><strong>Order total</strong><strong>{canShowEstimate ? formatRupees(orderTotal) : "—"}</strong></div>{!token ? <Link className="agri-primary-button" href="/login?next=%2Fcheckout">Sign in, then place order</Link> : <button className="agri-primary-button" disabled={!items.length || busy}>{busy ? "Placing order…" : "Place Order"}</button>}<small>Final step: placing your order generates the order ID.</small></aside></form>}</main></AgriSite>;
+  return <AgriSite><main className="agri-container agri-checkout-page"><div className="agri-breadcrumb agri-checkout-breadcrumb"><Link href="/cart" className="agri-cart-back-link" aria-label="Back to cart" title="Back to cart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6M9 12h12" /></svg></Link></div>{!placed && <h1>Review and confirm your order</h1>}{placed && <h1>Order Successful</h1>}{placed ? <section className="agri-order-success"><span>✓</span><h2>Thank you for your order!</h2><p>Your order is confirmed.</p><div className="agri-checkout-order-id"><span>Your Order ID</span><strong>{placedOrderId}</strong></div><p className="agri-checkout-order-reference">Order reference: {placed}</p><p>Order total: {formatRupees(placedTotal)}. Pay cash when your order is delivered.</p><Link className="agri-primary-button" href="/products">Continue Shopping →</Link></section> : <form className="agri-checkout-layout" onSubmit={placeOrder}><div className="agri-checkout-main"><section className="agri-checkout-panel"><div className="agri-panel-title"><h2>Delivery Address</h2>{hasCheckoutAddress && !isCheckoutAddressEditing && <button type="button" onClick={() => { setCheckoutAddressMessage(""); setIsCheckoutAddressEditing(true); }}>Edit Address</button>}</div>{hasCheckoutAddress && !isCheckoutAddressEditing ? <div className="agri-checkout-address-review" aria-label="Saved delivery address"><span><small>Shop name</small><b>{deliveryName}</b></span><span><small>Phone number</small><b>{deliveryPhone}</b></span><span><small>Village / Area</small><b>{deliveryArea}</b></span><span><small>District</small><b>{deliveryDistrict}</b></span><span><small>PIN Code</small><b>{deliveryPinCode}</b></span></div> : <><div className="agri-checkout-fields"><label>Shop name<input id="delivery-name" required minLength={2} maxLength={120} value={deliveryName} onChange={(event) => setDeliveryName(event.target.value)}/></label><label>Phone Number<input required type="tel" autoComplete="tel" minLength={10} maxLength={15} placeholder="+91 98765 43210" value={deliveryPhone} onChange={(event) => setDeliveryPhone(event.target.value.replace(/[^\d+ -]/g, ""))}/></label><label>Village / Area<input required minLength={2} maxLength={100} value={deliveryArea} onChange={(event) => setDeliveryArea(event.target.value)}/></label><label>District<input required minLength={2} maxLength={100} value={deliveryDistrict} onChange={(event) => setDeliveryDistrict(event.target.value)}/></label><label>PIN Code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" value={deliveryPinCode} onChange={(event) => setDeliveryPinCode(event.target.value.replace(/\D/g, "").slice(0, 6))}/></label></div><button className="agri-checkout-address-save" type="button" onClick={saveCheckoutAddress}>Save Address</button>{checkoutAddressMessage && <small className="agri-checkout-address-message" role="alert">{checkoutAddressMessage}</small>}</>}</section>{error && <div className="admin-error" role="alert">{error}</div>}</div><aside className="agri-order-summary"><h2>Order Summary</h2><div className="agri-payment-choice"><span aria-hidden="true">₹</span><div><strong>Cash on Delivery</strong><small>Pay when your order arrives</small></div><b>Selected</b></div>{items.map(({ line, product }) => <div className="agri-checkout-item" key={line.id}><ProductArt product={product} compact/><span>{product.name}<small>Qty: {line.quantity}</small></span><b>{formatRupees(product.price * line.quantity)}</b></div>)}{items.length === 0 && <p>Your cart is empty. <Link href="/products">Browse products</Link></p>}<div><span>Items subtotal</span><b>{formatRupees(subtotal)}</b></div>{discountPercent > 0 && <div><span>Promotion discount</span><b>−{formatRupees(subtotal - estimate.discountedSubtotal)}</b></div>}<div><span>GST</span><b>{canShowEstimate ? formatRupees(estimate.tax) : "—"}</b></div><div><span>Delivery</span><b>{deliveryFee === null ? "—" : deliveryFee === 0 ? "Free" : formatRupees(deliveryFee)}</b></div><hr/><div className="agri-summary-total"><strong>Order total</strong><strong>{canShowEstimate ? formatRupees(orderTotal) : "—"}</strong></div><button className="agri-primary-button" disabled={!items.length || busy || !hasCheckoutAddress || isCheckoutAddressEditing}>{busy ? "Placing order…" : "Confirm Order"}</button><small>No account needed. Confirm your order to pay cash on delivery.</small></aside></form>}</main></AgriSite>;
 }
 
 const ABOUT_PRODUCT_GROUPS = [

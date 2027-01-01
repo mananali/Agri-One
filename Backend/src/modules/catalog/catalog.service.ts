@@ -118,7 +118,7 @@ export class CatalogService {
       productIds = [...productSales.entries()].sort((a, b) => b[1] - a[1]).slice(0, 9).map(([id]) => id);
       if (!productIds.length) {
         const recentProducts = await this.prisma.product.findMany({
-          where: { status: ProductStatus.APPROVED, category: { isActive: true }, offers: { some: { isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } } } },
+          where: { status: ProductStatus.APPROVED, category: { isActive: true }, offers: { some: { source: FulfillmentSource.AGRI_ONE_STOCK, isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } } } },
           orderBy: { createdAt: 'desc' }, take: 9, select: { id: true },
         });
         productIds = recentProducts.map((product) => product.id);
@@ -128,11 +128,11 @@ export class CatalogService {
     if (!productIds.length) return { enabled, title, subtitle, products: [] };
 
     const records = await this.prisma.product.findMany({
-      where: { id: { in: productIds }, status: ProductStatus.APPROVED, category: { isActive: true }, offers: { some: { isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } } } },
+      where: { id: { in: productIds }, status: ProductStatus.APPROVED, category: { isActive: true }, offers: { some: { source: FulfillmentSource.AGRI_ONE_STOCK, isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } } } },
       include: {
         category: { select: { name: true, slug: true } },
         brand: { select: { name: true, slug: true } },
-        offers: { where: { isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } }, include: { seller: { select: { id: true, name: true } } }, orderBy: { price: 'asc' } },
+        offers: { where: { source: FulfillmentSource.AGRI_ONE_STOCK, isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } }, include: { seller: { select: { id: true, name: true } } }, orderBy: { price: 'asc' } },
       },
     });
     const byId = new Map(records.map((record) => [record.id, record]));
@@ -152,9 +152,9 @@ export class CatalogService {
 
   async listProducts(query: CatalogQueryDto) {
     const offerFilters = {
+      source: FulfillmentSource.AGRI_ONE_STOCK,
       isActive: true,
       seller: { verificationStatus: VerificationStatus.APPROVED },
-      ...(query.source && Object.values(FulfillmentSource).includes(query.source as FulfillmentSource) ? { source: query.source as FulfillmentSource } : {}),
     };
     const where = {
       status: ProductStatus.APPROVED,
@@ -208,7 +208,7 @@ export class CatalogService {
         category: true,
         brand: true,
         offers: {
-          where: { isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } },
+          where: { source: FulfillmentSource.AGRI_ONE_STOCK, isActive: true, seller: { verificationStatus: VerificationStatus.APPROVED } },
           include: { seller: { select: { id: true, name: true } } },
         },
       },

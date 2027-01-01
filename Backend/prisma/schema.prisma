@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {
@@ -38,13 +39,18 @@ enum UserRole {
 }
 
 enum AdminPermission {
+  DASHBOARD
   CATALOG
+  PRODUCTS
   RETAILERS
   ORDERS
+  RETURNS
   INVENTORY
   FINANCE
   DELIVERY
   REPORTS
+  SUPPORT
+  PROMOTIONS
   NOTIFICATIONS
   SETTINGS
   USERS
@@ -487,6 +493,7 @@ model CustomerOrder {
   retailerId       String
   retailer         Organization         @relation("RetailerOrders", fields: [retailerId], references: [id])
   status           OrderStatus          @default(PLACED)
+  confirmedListDeletedAt DateTime?
   paymentMethod    String?
   deliveryName     String
   deliveryPhone    String

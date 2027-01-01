@@ -15,6 +15,6 @@ import { CloudinaryModule } from '../../common/cloudinary.module';
   })],
   controllers: [AuthController],
   providers: [AuthService, AuthRateLimitService],
-  exports: [JwtModule],
+  exports: [JwtModule, AuthRateLimitService],
 })
 export class AuthModule {}

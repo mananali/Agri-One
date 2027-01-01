@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { adminNavigation, legacyAdminMenuPermissions } from "@/components/admin/navigation";
 
 type AccessAccount = {
   id: string;
@@ -20,21 +21,30 @@ type Props = {
   onSave: (id: string, permissions: string[]) => Promise<boolean>;
 };
 
-const adminPermissions: PermissionOption[] = [
-  { key: "CATALOG", label: "Product catalog", detail: "Products, offers, categories and mobile home content", icon: "\u25A7" },
-  { key: "RETAILERS", label: "Retailers", detail: "Retailer businesses, verification and documents", icon: "\u2659" },
-  { key: "ORDERS", label: "Orders & returns", detail: "Order status, fulfillment, returns and delivery details", icon: "\u25A3" },
-  { key: "INVENTORY", label: "Inventory", detail: "Seller offers, stock and inventory movements", icon: "\u25A6" },
-  { key: "FINANCE", label: "Finance", detail: "Payments, ledgers, collections and supplier payables", icon: "\u20B9" },
-  { key: "DELIVERY", label: "Delivery", detail: "Shipments, assignments and tracking", icon: "\u21E2" },
-  { key: "REPORTS", label: "Reports", detail: "Marketplace and business reports", icon: "\u25A4" },
-  { key: "NOTIFICATIONS", label: "Notifications", detail: "Create and manage platform announcements", icon: "\u25C9" },
-  { key: "SETTINGS", label: "Settings & backups", detail: "Platform configuration and backups", icon: "\u2699" },
-  { key: "USERS", label: "User accounts", detail: "Account access and account records", icon: "\u2667" },
-  { key: "PURCHASING", label: "Purchasing", detail: "Purchase orders and supplier directory", icon: "\u25B1" },
-  { key: "STAFF", label: "Staff access", detail: "Operations staff and scoped admin access", icon: "\u25C7" },
-  { key: "ACTIVITY", label: "Audit activity", detail: "Audit history and platform error records", icon: "\u25F7" },
-];
+const menuDetails: Record<string, string> = {
+  DASHBOARD: "Dashboard summary and key business indicators",
+  ORDERS: "Orders, fulfillment and order status",
+  RETAILERS: "Retailer accounts, verification and records",
+  PRODUCTS: "Products, stock, categories and inventory",
+  PURCHASING: "Purchase orders and supplier directory",
+  FINANCE: "Payments, ledgers, collections and balances",
+  DELIVERY: "Shipments, assignments and tracking",
+  RETURNS: "Return requests, refunds and replacements",
+  SUPPORT: "Support tickets and retailer complaints",
+  REPORTS: "Marketplace and business reports",
+  PROMOTIONS: "Offers, discounts, coupons and banners",
+  NOTIFICATIONS: "Platform announcements and stock alerts",
+  STAFF: "Staff accounts, access and roles",
+  ACTIVITY: "Audit history and platform activity",
+  SETTINGS: "Platform settings and backups",
+};
+
+const adminPermissions: PermissionOption[] = adminNavigation.map((item) => ({
+  key: item.permission,
+  label: item.label,
+  detail: menuDetails[item.permission],
+  icon: item.icon,
+}));
 
 const supplierPermissions: PermissionOption[] = [
   { key: "CATALOG", label: "Product listings", detail: "Submit supplier products and offers for review", icon: "\u25A7" },
@@ -45,10 +55,30 @@ const supplierPermissions: PermissionOption[] = [
 export function AdminPermissionEditor({ account, busy = false, onSave }: Props) {
   const isSupplier = account.role === "SUPPLIER";
   const options = isSupplier ? supplierPermissions : adminPermissions;
-  const currentPermissions = isSupplier ? account.supplierPermissions ?? [] : account.adminPermissions ?? [];
+  const currentPermissions = isSupplier
+    ? account.supplierPermissions ?? []
+    : adminPermissions.filter((permission) => {
+        const legacy = legacyAdminMenuPermissions[permission.key] ?? [];
+        return account.adminPermissions?.includes(permission.key) || legacy.some((key) => account.adminPermissions?.includes(key));
+      }).map((permission) => permission.key);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string[]>(currentPermissions);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousRootOverflow = document.documentElement.style.overflow;
+    const previousScrollBehavior = document.documentElement.style.scrollBehavior;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    document.documentElement.style.scrollBehavior = "auto";
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousRootOverflow;
+      document.documentElement.style.scrollBehavior = previousScrollBehavior;
+    };
+  }, [open]);
 
   async function save() {
     setSaving(true);
@@ -73,7 +103,7 @@ export function AdminPermissionEditor({ account, busy = false, onSave }: Props) 
             <div>
               <span className="admin-access-eyebrow">SUPER ADMIN {"\u00B7"} ACCESS CONTROL</span>
               <h2 id="access-title">Manage permissions</h2>
-              <p>{account.name} {"\u00B7"} {isSupplier ? "Supplier" : "Admin"} account {"\u00B7"} {account.username ? `Login ID: ${account.username}` : account.email}</p>
+              <p>{account.name} {"\u00B7"} {isSupplier ? "Supplier" : `${account.role.toLowerCase()} staff`} account {"\u00B7"} {account.username ? `Login ID: ${account.username}` : account.email}</p>
             </div>
           </div>
           <button type="button" className="admin-access-close" aria-label="Close permissions" onClick={() => setOpen(false)}>×</button>

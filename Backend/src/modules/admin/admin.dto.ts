@@ -147,7 +147,7 @@ export class AdminShipmentAssignmentDto {
 }
 
 export class AdminPermissionsDto {
-  @IsArray() @IsIn(['CATALOG', 'RETAILERS', 'ORDERS', 'INVENTORY', 'FINANCE', 'DELIVERY', 'REPORTS', 'NOTIFICATIONS', 'SETTINGS', 'USERS', 'PURCHASING', 'STAFF', 'ACTIVITY'], { each: true }) permissions!: string[];
+  @IsArray() @IsIn(['DASHBOARD', 'PRODUCTS', 'RETURNS', 'SUPPORT', 'PROMOTIONS', 'CATALOG', 'RETAILERS', 'ORDERS', 'INVENTORY', 'FINANCE', 'DELIVERY', 'REPORTS', 'NOTIFICATIONS', 'SETTINGS', 'USERS', 'PURCHASING', 'STAFF', 'ACTIVITY'], { each: true }) permissions!: string[];
 }
 
 export class SupplierPermissionsDto {
@@ -205,7 +205,8 @@ export class AdminListQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page = 1;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 50;
   @IsOptional() @IsString() @MaxLength(100) search?: string;
-  @IsOptional() @IsString() @MaxLength(30) status?: string;
+  @IsOptional() @IsString() @MaxLength(100) status?: string;
   @IsOptional() @IsDateString() fromDate?: string;
   @IsOptional() @IsDateString() toDate?: string;
+  @IsOptional() @Type(() => Boolean) @IsBoolean() confirmedOnly?: boolean;
 }

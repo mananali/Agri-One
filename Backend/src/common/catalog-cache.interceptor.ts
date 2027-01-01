@@ -23,7 +23,8 @@ export class CatalogCacheInterceptor implements NestInterceptor {
       if (ttlSeconds) {
         response.setHeader('X-Agri-Cache', this.cache.enabled ? 'MISS' : 'BYPASS');
         const searchParams = [...new URLSearchParams(request.originalUrl.split('?')[1] ?? '').entries()].sort(([a], [b]) => a.localeCompare(b));
-        const fingerprint = createHash('sha256').update(JSON.stringify([route, searchParams])).digest('hex');
+        const routeParams = Object.entries(request.params ?? {}).sort(([a], [b]) => a.localeCompare(b));
+        const fingerprint = createHash('sha256').update(JSON.stringify([route, routeParams, searchParams])).digest('hex');
         const key = `agri-one:v1:catalog:${this.cacheKind(route)}:${fingerprint}`;
         return from(this.cache.get<unknown>(key)).pipe(mergeMap((cached) => {
           if (cached !== null) {
@@ -40,7 +41,8 @@ export class CatalogCacheInterceptor implements NestInterceptor {
 
     if (this.shouldInvalidate(request.method, route)) {
       return next.handle().pipe(mergeMap(async (value: unknown) => {
-        await this.cache.invalidateCatalog();
+        if (this.isProductAvailabilityMutation(request.method, route)) await this.cache.invalidateProductAvailability();
+        else await this.cache.invalidateCatalog();
         if (this.cache.enabled) this.logger.log(JSON.stringify({ event: 'catalog_cache_invalidated', method: request.method, route }));
         return value;
       }));
@@ -52,6 +54,8 @@ export class CatalogCacheInterceptor implements NestInterceptor {
     if (/\/catalog\/products\/:slug$/.test(route)) return 600;
     if (/\/catalog\/products$/.test(route)) return typeof request.query.search === 'string' && request.query.search.trim() ? 120 : 300;
     if (/\/catalog\/(categories|brands)$/.test(route)) return 1800;
+    if (/\/catalog\/homepage\/top-selling$/.test(route)) return 120;
+    if (/\/catalog\/(delivery-pricing|promotions|home-category-cards|home-offer-posters|homepage\/hero-banners|homepage\/community-stats|homepage\/product-sections)$/.test(route)) return 300;
     return 0;
   }
 
@@ -59,13 +63,19 @@ export class CatalogCacheInterceptor implements NestInterceptor {
     if (route.endsWith('/products/:slug')) return 'product';
     if (route.endsWith('/categories')) return 'categories';
     if (route.endsWith('/brands')) return 'brands';
-    return 'products';
+    return route.split('/catalog/').at(-1)?.replaceAll('/', '-') ?? 'catalog';
   }
 
   private shouldInvalidate(method: string, route: string): boolean {
     if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return false;
-    return /\/admin\/(products|offers|categories|brands|organizations|inventory|erp)(\/|$)/.test(route)
+    return /\/admin\/(products|offers|categories|brands|organizations|inventory|erp|promotions|settings|homepage)(\/|$)/.test(route)
       || /\/supplier\/(products|offers)(\/|$)/.test(route)
-      || /\/orders(\/|$)/.test(route);
+      || /\/orders(\/|$)/.test(route)
+      || /\/admin\/deliveries(\/|$)/.test(route);
+  }
+
+  private isProductAvailabilityMutation(method: string, route: string): boolean {
+    return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
+      && (/\/orders(\/|$)/.test(route) || /\/admin\/deliveries(\/|$)/.test(route));
   }
 }

@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { FulfillmentSource, FulfillmentStatus, InventoryMovementType, OrderStatus, PaymentStatus, Prisma, ProductStatus, ShipmentStatus, UserRole, VerificationStatus } from '@prisma/client';
+import { FulfillmentSource, FulfillmentStatus, InventoryMovementType, OrderStatus, OrganizationType, PaymentStatus, Prisma, ProductStatus, ShipmentStatus, UserRole, VerificationStatus } from '@prisma/client';
 import { randomInt, randomUUID } from 'node:crypto';
 import type { AuthUser } from '../../common/auth.types';
+import { GUEST_ORDER_ORGANIZATION_ID } from '../../common/guest-orders';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CheckoutDto, CreateReturnRequestDto, ReplaceRetailerCartDto } from './orders.dto';
 import { DeliveryAddressDto, UpdateDeliveryAddressDto } from './account.dto';
@@ -149,10 +150,24 @@ export class OrdersService {
 
   async checkout(user: AuthUser, dto: CheckoutDto, idempotencyKey?: string) {
     if (!user.organizationId) throw new BadRequestException('Retailer account has no organization');
-    if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 128) throw new BadRequestException('Provide an Idempotency-Key header between 8 and 128 characters');
     const retailer = await this.prisma.organization.findUnique({ where: { id: user.organizationId }, select: { id: true, name: true, type: true, verificationStatus: true, gstin: true, shopState: true, shopCity: true, shopDistrict: true, shopNumber: true, shopArea: true, shopPinCode: true, retailerCreditLimit: true } });
     if (!retailer || retailer.type !== 'RETAILER') throw new ForbiddenException('A retailer organization is required');
     if (retailer.verificationStatus !== VerificationStatus.APPROVED) throw new ForbiddenException('Retailer business verification must be approved before checkout');
+    return this.checkoutForOrganization(user, dto, idempotencyKey, retailer, false);
+  }
+
+  async guestCheckout(dto: CheckoutDto, idempotencyKey?: string) {
+    const guestRetailer = await this.prisma.organization.upsert({
+      where: { id: GUEST_ORDER_ORGANIZATION_ID },
+      create: { id: GUEST_ORDER_ORGANIZATION_ID, name: 'Direct Website Customers', type: OrganizationType.RETAILER, verificationStatus: VerificationStatus.APPROVED },
+      update: {},
+      select: { id: true, name: true, type: true, verificationStatus: true, gstin: true, shopState: true, shopCity: true, shopDistrict: true, shopNumber: true, shopArea: true, shopPinCode: true, retailerCreditLimit: true },
+    });
+    return this.checkoutForOrganization(null, dto, idempotencyKey, guestRetailer, true);
+  }
+
+  private async checkoutForOrganization(user: AuthUser | null, dto: CheckoutDto, idempotencyKey: string | undefined, retailer: { id: string; name: string; type: OrganizationType; verificationStatus: VerificationStatus; gstin: string | null; shopState: string | null; shopCity: string | null; shopDistrict: string | null; shopNumber: string | null; shopArea: string | null; shopPinCode: string | null; retailerCreditLimit: Prisma.Decimal | null }, guestOrder: boolean) {
+    if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 128) throw new BadRequestException('Provide an Idempotency-Key header between 8 and 128 characters');
     const previous = await this.prisma.customerOrder.findFirst({ where: { retailerId: retailer.id, idempotencyKey }, include: { fulfillments: { include: { lines: true } }, payments: { orderBy: { createdAt: 'desc' }, take: 1 } } });
     if (previous) return { ...previous, payment: previous.payments[0] ?? null };
 
@@ -164,7 +179,7 @@ export class OrdersService {
       try {
         return await this.prisma.$transaction(async (tx) => {
         const offers = await tx.productOffer.findMany({
-          where: { id: { in: [...requested.keys()] }, isActive: true, product: { status: ProductStatus.APPROVED }, seller: { verificationStatus: VerificationStatus.APPROVED } },
+          where: { id: { in: [...requested.keys()] }, source: FulfillmentSource.AGRI_ONE_STOCK, isActive: true, product: { status: ProductStatus.APPROVED }, seller: { verificationStatus: VerificationStatus.APPROVED } },
           include: { product: { select: { name: true, packSize: true, unit: true, taxRate: true, taxInclusivePrice: true, hsnCode: true, status: true } } },
         });
         if (offers.length !== requested.size) throw new BadRequestException('One or more offers are unavailable');
@@ -263,15 +278,17 @@ export class OrdersService {
           district: dto.deliveryDistrict.trim(),
           pinCode: dto.deliveryPinCode,
         };
-        const savedAddress = await tx.deliveryAddress.findFirst({
-          where: { organizationId: retailer.id, shopName: addressFields.shopName, phone: addressFields.phone, area: addressFields.area, district: addressFields.district, pinCode: addressFields.pinCode },
-          orderBy: { updatedAt: 'desc' },
-          select: { id: true },
-        });
-        if (savedAddress) {
-          await tx.deliveryAddress.update({ where: { id: savedAddress.id }, data: addressFields });
-        } else {
-          await tx.deliveryAddress.create({ data: { ...addressFields, organizationId: retailer.id } });
+        if (!guestOrder) {
+          const savedAddress = await tx.deliveryAddress.findFirst({
+            where: { organizationId: retailer.id, shopName: addressFields.shopName, phone: addressFields.phone, area: addressFields.area, district: addressFields.district, pinCode: addressFields.pinCode },
+            orderBy: { updatedAt: 'desc' },
+            select: { id: true },
+          });
+          if (savedAddress) {
+            await tx.deliveryAddress.update({ where: { id: savedAddress.id }, data: addressFields });
+          } else {
+            await tx.deliveryAddress.create({ data: { ...addressFields, organizationId: retailer.id } });
+          }
         }
 
         const order = await tx.customerOrder.create({ data: {
@@ -287,7 +304,7 @@ export class OrdersService {
           customerOrderId: order.id, amount: order.total, status: PaymentStatus.PENDING,
           provider: 'CASH_ON_DELIVERY', idempotencyKey: `cod:${retailer.id}:${idempotencyKey}`,
         } });
-        await tx.retailerCartItem.deleteMany({ where: { organizationId: retailer.id } });
+        if (!guestOrder) await tx.retailerCartItem.deleteMany({ where: { organizationId: retailer.id } });
 
         const fulfillments = [];
         for (const group of groups.values()) {
@@ -302,9 +319,9 @@ export class OrdersService {
             shipment: { create: { status: ShipmentStatus.READY_FOR_PICKUP, events: { create: { status: ShipmentStatus.READY_FOR_PICKUP, note: 'Order received · Cash on delivery' } } } },
           } });
           fulfillments.push(fulfillment);
-          for (const { offer, quantity } of group.lines) await tx.inventoryMovement.create({ data: { offerId: offer.id, actorId: user.sub, type: InventoryMovementType.RESERVATION, quantity, reason: 'Checkout stock reservation', referenceId: fulfillment.id } });
+          for (const { offer, quantity } of group.lines) await tx.inventoryMovement.create({ data: { offerId: offer.id, actorId: user?.sub ?? null, type: InventoryMovementType.RESERVATION, quantity, reason: guestOrder ? 'Website guest checkout stock reservation' : 'Checkout stock reservation', referenceId: fulfillment.id } });
         }
-        await tx.auditEvent.create({ data: { actorId: user.sub, action: 'ORDER_PLACED', entityType: 'CustomerOrder', entityId: order.id, after: { orderNumber: order.orderNumber, fulfillmentCount: fulfillments.length, sourceTypes: [...new Set(fulfillments.map((f) => f.source))], couponCode: normalizedCouponCode ?? null, deliveryFee: deliveryFee.toString() } } });
+        await tx.auditEvent.create({ data: { actorId: user?.sub ?? null, action: guestOrder ? 'GUEST_ORDER_PLACED' : 'ORDER_PLACED', entityType: 'CustomerOrder', entityId: order.id, after: { orderNumber: order.orderNumber, fulfillmentCount: fulfillments.length, sourceTypes: [...new Set(fulfillments.map((f) => f.source))], couponCode: normalizedCouponCode ?? null, deliveryFee: deliveryFee.toString() } } });
         return { ...order, payment: cashPayment, fulfillments };
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 5000, timeout: 15000 });
       } catch (error) {
