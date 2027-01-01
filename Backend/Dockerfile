@@ -11,7 +11,8 @@ RUN npm ci
 COPY prisma ./prisma
 COPY nest-cli.json tsconfig.json ./
 COPY src ./src
-RUN npx prisma generate && npm run build
+COPY scripts ./scripts
+RUN npx prisma generate && npm run build && test -f dist/src/main.js
 
 FROM node:22-alpine AS runner
 WORKDIR /app
