@@ -426,8 +426,12 @@ model RetailerStock {
 
 model SupportTicket {
   id             String              @id @default(cuid())
-  organizationId String
-  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization?       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contactName    String?             @db.VarChar(120)
+  contactEmail   String?             @db.VarChar(254)
+  contactPhone   String?             @db.VarChar(30)
+  publicTrackingTokenHash String?      @unique @db.VarChar(64)
   subject        String              @db.VarChar(160)
   message        String              @db.VarChar(3000)
   status         SupportTicketStatus @default(OPEN)

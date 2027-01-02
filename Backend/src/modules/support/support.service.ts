@@ -1,8 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { OrganizationType, UserRole } from '@prisma/client';
+import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthUser } from '../../common/auth.types';
-import { CreateSupportTicketDto, UpdateSupportTicketDto } from './support.dto';
+import { CreateSupportTicketDto, CreateWebsiteComplaintDto, UpdateSupportTicketDto } from './support.dto';
 
 @Injectable()
 export class SupportService {
@@ -16,6 +17,34 @@ export class SupportService {
   async create(user: AuthUser, dto: CreateSupportTicketDto) {
     const organizationId = await this.retailerOrganization(user);
     return this.prisma.supportTicket.create({ data: { organizationId, subject: dto.subject.trim(), message: dto.message.trim() } });
+  }
+
+  createWebsiteComplaint(dto: CreateWebsiteComplaintDto) {
+    const name = dto.name.trim();
+    const message = dto.message.trim();
+    if (name.length < 2 || message.length < 10) throw new BadRequestException('Please provide your name and a complaint of at least 10 characters');
+    const trackingToken = randomBytes(32).toString('hex');
+    return this.prisma.supportTicket.create({
+      data: {
+        subject: 'Website complaint',
+        message,
+        contactName: name,
+        contactEmail: dto.email.trim().toLowerCase(),
+        contactPhone: dto.phone?.trim() || null,
+        publicTrackingTokenHash: createHash('sha256').update(trackingToken).digest('hex'),
+      },
+      select: { status: true, createdAt: true, updatedAt: true },
+    }).then((complaint) => ({ ...complaint, trackingToken }));
+  }
+
+  async getWebsiteComplaintStatus(trackingToken: string) {
+    if (!/^[a-f\d]{64}$/i.test(trackingToken)) throw new NotFoundException('Complaint not found');
+    const complaint = await this.prisma.supportTicket.findUnique({
+      where: { publicTrackingTokenHash: createHash('sha256').update(trackingToken).digest('hex') },
+      select: { status: true, createdAt: true, updatedAt: true },
+    });
+    if (!complaint) throw new NotFoundException('Complaint not found');
+    return complaint;
   }
 
   listForSupport(user: AuthUser) {

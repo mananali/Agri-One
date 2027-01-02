@@ -4,8 +4,8 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const WINDOW_MS = 15 * 60 * 1000;
-const IP_LIMITS = { LOGIN: 60, TEST_LOGIN: 20, OTP_SEND: 20, OTP_RESEND: 20, OTP_VERIFY: 60, GUEST_CHECKOUT: 12 } as const;
-const IDENTIFIER_LIMITS = { LOGIN: 10, TEST_LOGIN: 5, OTP_SEND: 3, OTP_RESEND: 3, OTP_VERIFY: 10, GUEST_CHECKOUT: 12 } as const;
+const IP_LIMITS = { LOGIN: 60, TEST_LOGIN: 20, OTP_SEND: 20, OTP_RESEND: 20, OTP_VERIFY: 60, GUEST_CHECKOUT: 12, WEBSITE_COMPLAINT: 20, WEBSITE_COMPLAINT_STATUS: 120 } as const;
+const IDENTIFIER_LIMITS = { LOGIN: 10, TEST_LOGIN: 5, OTP_SEND: 3, OTP_RESEND: 3, OTP_VERIFY: 10, GUEST_CHECKOUT: 12, WEBSITE_COMPLAINT: 5, WEBSITE_COMPLAINT_STATUS: 120 } as const;
 type AuthRateScope = keyof typeof IP_LIMITS;
 
 @Injectable()
@@ -21,6 +21,14 @@ export class AuthRateLimitService {
 
   async checkGuestCheckout(ipAddress: string) {
     await this.check('GUEST_CHECKOUT', ipAddress, 'website-guest-orders', '/orders/guest-checkout');
+  }
+
+  async checkWebsiteComplaint(ipAddress: string, email: string) {
+    await this.check('WEBSITE_COMPLAINT', ipAddress, email.trim().toLowerCase(), '/support/contact');
+  }
+
+  async checkWebsiteComplaintStatus(ipAddress: string, trackingToken: string) {
+    await this.check('WEBSITE_COMPLAINT_STATUS', ipAddress, trackingToken, '/support/contact/:trackingToken');
   }
 
   async checkTestLogin(ipAddress: string, phoneNumber: string) {
