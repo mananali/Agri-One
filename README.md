@@ -13,7 +13,7 @@ my-app/
 │   └── public/               Images and static files
 ├── Backend/                  NestJS API and PostgreSQL setup
 │   ├── src/modules/          API features
-│   ├── prisma/               Database schema, seed and migrations
+│   ├── prisma/               Database schema and migrations
 │   └── deploy/production/    Production Docker Compose and Caddy
 ├── mobile/                   Expo / React Native app
 │   ├── app/                  App screens and routes
@@ -37,11 +37,10 @@ docker compose up -d postgres
 npm install
 npx prisma generate
 npm run db:deploy
-npm run db:seed
 npm run start:dev
 ```
 
-Keep local secrets in `Backend/.env`; never commit it. For an existing database, don't reseed or reset unless you intend to change its data.
+Keep local secrets in `Backend/.env`; never commit it. For an existing database, don't reset it unless you intend to change its data.
 
 - API: `http://localhost:3001/api/v1`
 - Health: `http://localhost:3001/api/v1/health/ready`
@@ -136,4 +135,4 @@ The `production.env` file is local and must never be committed. Configure produc
 - Scope organization data and protected actions by the current role and permissions.
 - Preserve stock reservations, order price/tax snapshots and idempotency rules when editing checkout or order flows.
 - COD/manual finance records are not online payment processing.
-- Don't reset or reseed a database that contains data you need.
+- Don't reset a database that contains data you need.

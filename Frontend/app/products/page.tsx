@@ -32,9 +32,7 @@ export default function Page({ searchParams }: ProductsPageProps) {
         <main className="agri-container agri-listing-page">
           <div className="agri-page-banner banner-products">
             <div>
-              <span>AGRI-ONE MARKETPLACE</span>
               <h1>Our Products</h1>
-              <p>Premium quality agricultural products for every farm</p>
             </div>
           </div>
           <ProductGridSkeleton />
